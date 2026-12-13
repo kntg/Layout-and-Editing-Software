@@ -62,13 +62,16 @@
                             <TextBlock Text="{DynamicResource Undo}" Margin="7,0,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="ResetBtn" Style="{StaticResource Ghost}" Click="Reset_Click" Margin="6,0,0,0" AutomationProperties.Name="{DynamicResource Reset}">
+                    <Button x:Name="RedoBtn" Click="Redo_Click" ToolTip="Ctrl+Y" Margin="6,0,0,0" AutomationProperties.Name="{DynamicResource Redo}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE777;" FontSize="12" Foreground="{StaticResource Dim}"/>
-                            <TextBlock Text="{DynamicResource Reset}" Margin="7,0,0,0"/>
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE7A6;" FontSize="12"/>
+                            <TextBlock Text="{DynamicResource Redo}" Margin="7,0,0,0"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
+                <!-- Terpisah dan tanpa ikon, supaya tidak tertukar dengan Urungkan/Ulangi (temuan leader) -->
+                <Button x:Name="ResetBtn" Style="{StaticResource Ghost}" Content="{DynamicResource CleanReset}" Click="Reset_Click" HorizontalAlignment="Left"
+                        Margin="0,8,0,0" AutomationProperties.Name="{DynamicResource CleanReset}"/>
             </StackPanel>
         </Border>
 

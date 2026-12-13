@@ -40,6 +40,7 @@ public partial class CleanupWindow : Window
         wb.WritePixels(new Int32Rect(0, 0, vw, vh), view, vw * 4, 0);
         Info.Text = Lang.T("CleanInfo", img.W, img.H, img.ErasedFraction);
         UndoBtn.IsEnabled = ResetBtn.IsEnabled = img.Changed;
+        RedoBtn.IsEnabled = img.CanRedo;
         TolText.Text = TolValue.ToString();
         EdgeText.Text = EdgeValue.ToString();
     }
@@ -135,6 +136,7 @@ public partial class CleanupWindow : Window
     }
 
     void Undo_Click(object s, RoutedEventArgs e) { if (img.Undo()) Refresh(); }
+    void Redo_Click(object s, RoutedEventArgs e) { if (img.Redo()) Refresh(); }
 
     // Esc (Batal) atau X sesudah menghapus latar: tanya dulu, supaya satu Esc nyasar tidak membuang hasil Rapikan.
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -247,8 +249,11 @@ public partial class CleanupWindow : Window
 
     void Window_KeyDown(object s, KeyEventArgs e)
     {
-        if (busy || Keyboard.Modifiers != ModifierKeys.Control || e.Key != Key.Z) return;
-        if (img.Undo()) Refresh();
+        var m = Keyboard.Modifiers;
+        bool undo = m == ModifierKeys.Control && e.Key == Key.Z;
+        bool redo = m == ModifierKeys.Control && e.Key == Key.Y || m == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z; // sama dengan jendela utama
+        if (busy || !undo && !redo) return;
+        if (undo ? img.Undo() : img.Redo()) Refresh();
         e.Handled = true;
     }
 

@@ -74,7 +74,10 @@ public class Sticker
     // SVG digambar ulang selama filenya masih sama, supaya tetap tajam pada lebar baru; gambar yang ditautkan SVG hanya terbaca dari folder aslinya.
     // null = baca dari sumbernya (PDF lewat salinan saat dimuat).
     public byte[]? Frozen => Edited ?? (Pdf != null || SvgStamp is { } v && v == Loader.Stamp(Source) ? null : Raster);
-    public bool CanClean => Pdf == null; // vektor (PDF/AI/CDR) tidak dirapikan agar warna CMYK tetap utuh; item hasil pisah dirapikan lewat Loader.PartImage
+    public bool CanClean => Pdf == null && Group == null; // vektor (PDF/AI/CDR) tidak dirapikan agar warna CMYK tetap utuh; item hasil pisah dirapikan lewat Loader.PartImage
+    // Grup (Jadikan grup, permintaan Yansen 2026-12-07): isi satu lembar dikunci jadi satu desain seukuran lembar, mis. layout A5 yang disusun
+    // berulang di A3+. Posisi stiker (mm) relatif terhadap pojok kiri-atas kotak grup. null = desain biasa. Hanya diisi Loader.GroupOf.
+    public List<Placed>? Group;
     // Item hasil Pisah item (2026-11-20): wilayahnya di kotak isi artwork asal (0..1); null = seluruh file. Hanya diisi Loader.Load.
     public Rect? Part;
     // PDF/AI yang tidak bisa ditempel vektor (halaman diputar, tidak terbaca PDFsharp): ditempel sebagai gambar RGB.
@@ -98,7 +101,7 @@ public class Sticker
     // Resolusi cetak untuk desain yang ditempel sebagai gambar. Target riset 300 ppi; 150 = batas kasar,
     // sesuaikan setelah melihat hasil cetak Develop.
     public const double MinDpi = 150;
-    public double? Dpi => Pdf == null && WidthMm > 0 ? PxW * 25.4 / WidthMm / Math.Max(1, StretchY) : null; // ditinggikan: dpi tegak lebih kecil
+    public double? Dpi => Pdf == null && Group == null && WidthMm > 0 ? PxW * 25.4 / WidthMm / Math.Max(1, StretchY) : null; // ditinggikan: dpi tegak lebih kecil
     public string DpiText => Dpi is { } d ? $"{d:0} dpi" : "";
     // Pembulatan sama dengan DpiText (D6): angka yang tampil dan warna merahnya selalu cocok.
     public bool LowDpi => Dpi is { } d && Math.Round(d, MidpointRounding.AwayFromZero) < MinDpi;
@@ -109,7 +112,7 @@ public class Sticker
     public bool Manual => ManualKiss != null || ManualDie != null;
     public CutShape Shape;                       // bentuk preset dari editor (Auto = mengikuti artwork); garis manual menang
     public CutShape DieShape;                    // bentuk die (Auto = mengikuti kiss)
-    public string CutBadge => string.Join(" · ", new[] { Manual ? Lang.T("CutManual") : Shapes.Label(Shape, DieShape), Pack ? Lang.T("CutPack") : "", OwnCut ? Lang.T("CutOwn") : "" }.Where(t => t != ""));
+    public string CutBadge => string.Join(" · ", new[] { Group != null ? Lang.T("CutGroup", Group.Count) : Manual ? Lang.T("CutManual") : Shapes.Label(Shape, DieShape), Pack ? Lang.T("CutPack") : "", OwnCut ? Lang.T("CutOwn") : "" }.Where(t => t != ""));
     public bool[,] Grid = null!;                 // hunian sel nesting dari garis terluar [x,y]
     public int Area;
     Geometry? kg, dg, clip;
@@ -181,6 +184,24 @@ public static partial class Loader
     const double ViewPxMm = 10;      // resolusi render PDF untuk layar & deteksi konten
     const double Pt = 72 / 25.4;     // point per mm
 
+    // Jadikan grup: stiker ps di lembar cw x ch menjadi satu desain seukuran lembar. Posisi, putaran, dan garis potong tiap stiker tetap; export
+    // memakai artwork dan garis stiker itu sendiri (Nest.Flat), jadi vektor tetap vektor. Garis die = tepi lembar, untuk memisah lembar kecil
+    // setelah dicetak. Kotak dibulatkan ke atas ke kelipatan Nest.Cell; garis die tetap di ukuran lembar.
+    public static Sticker GroupOf(IEnumerable<Placed> ps, double cw, double ch, string name)
+    {
+        int gx = (int)Math.Ceiling(cw / Nest.Cell - 1e-9), gy = (int)Math.Ceiling(ch / Nest.Cell - 1e-9);
+        var kids = ps.Select(p => new Placed { S = p.S, X = p.X, Y = p.Y, Rot = p.Rot }).ToList();
+        var s = new Sticker
+        {
+            Name = name, Group = kids, WidthMm = cw, LoadedW = cw, W = gx * Nest.Cell, H = gy * Nest.Cell, ArtW = cw, ArtH = ch,
+            Full = new Rect(0, 0, cw, ch), LoadedKiss = new Cut(false, 0, 0), LoadedDie = new Cut(true, 0, 0),
+            Die = FormattableString.Invariant($"M0,0 H{cw} V{ch} H0 Z"), AreaMm2 = cw * ch, Grid = new bool[gx, gy], Area = gx * gy,
+        };
+        for (int x = 0; x < gx; x++) for (int y = 0; y < gy; y++) s.Grid[x, y] = true;
+        s.Preview = Export.Snapshot(Nest.Sheet(kids, s.W, s.H, 0, null, 0), s.W, s.H, 2); // gambar kecil untuk daftar desain, 2 px/mm
+        return s;
+    }
+
     // PDF multi-halaman -> satu desain per halaman. PDF/AI/CDR memakai ukuran asli; PNG/JPG/SVG memakai defWidthMm.
     public static List<Sticker> LoadAll(string path, double defWidthMm, Cut kiss, Cut die, double bleed = 0)
     {
@@ -238,6 +259,8 @@ public static partial class Loader
     // Bentuk preset dihitung ulang.
     public static Sticker Reload(Sticker it, Cut kiss, Cut die, double bleed, double? widthMm = null, double? heightMm = null, bool? pack = null)
     {
+        // Grup tidak dimuat ulang: ukuran dan garis potong stiker di dalamnya dikunci saat grup dibuat. Lebar yang diketik di daftar dikembalikan.
+        if (it.Group != null) { it.WidthMm = it.LoadedW; return it; }
         bool pk = pack ?? it.Pack;
         double w = widthMm ?? it.WidthMm, k = w / it.LoadedW, ky = heightMm is { } h ? h / it.ArtH : k, sy = it.StretchY * ky / k;
         var (mk, md, smart) = (Curves.Scale(it.ManualKiss, k, ky), Curves.Scale(it.ManualDie, k, ky), it.Smart?.Scale(k, ky));
@@ -1310,10 +1333,20 @@ public static class Nest
             var flush = Once(items.OrderByDescending(keys[bestKey]).ToList(), cw, ch, margin, gap, band, out int flushBig);
             if (flushBig <= tooBig && Score(flush) < bestScore) (best, tooBig) = (flush, flushBig);
         }
+        // Putaran dipilih per stiker (tepi bawah terendah), jadi kotak besar bisa tersusun 3 + 1 padahal 2 x 2 muat (grup A5 di A3+, 2026-12-07).
+        // Coba juga putaran seragam; dipakai hanya bila lembarnya berkurang, jadi susunan yang sudah hemat tidak berubah.
+        if (best.Count > 1)
+        {
+            int[][] sets = [[0, 180], [90, 270]];
+            var order = items.OrderByDescending(keys[bestKey]).ToList();
+            var alts = new (List<List<Placed>> r, int big)[sets.Length];
+            Parallel.For(0, sets.Length, i => alts[i] = (Once(order, cw, ch, margin, gap, keep, out int big, sets[i]), big));
+            foreach (var (r, big) in alts) if (big <= tooBig && r.Count < best.Count) (best, tooBig) = (r, big);
+        }
         return best;
     }
 
-    static List<List<Placed>> Once(List<Sticker> items, double cw, double ch, double margin, double gap, List<Rect> keep, out int tooBig)
+    static List<List<Placed>> Once(List<Sticker> items, double cw, double ch, double margin, double gap, List<Rect> keep, out int tooBig, int[]? rots = null)
     {
         int gc = CellsOf(gap);
         var sheets = new List<(bool[,] occ, List<Placed> ps, HashSet<Sticker> full)>();
@@ -1325,23 +1358,23 @@ public static class Nest
             foreach (var sh in sheets)
             {
                 if (sh.full.Contains(s)) continue; // salinan sebelumnya sudah tidak muat di lembar ini
-                if (TryPlace(sh.occ, s, cache, gc, margin, sh.ps)) { done = true; break; }
+                if (TryPlace(sh.occ, s, cache, gc, margin, sh.ps, rots)) { done = true; break; }
                 sh.full.Add(s);
             }
             if (done) continue;
             var occ = Occupancy([], cw, ch, margin, gc, keep);
             var ps = new List<Placed>();
-            if (TryPlace(occ, s, cache, gc, margin, ps)) sheets.Add((occ, ps, []));
+            if (TryPlace(occ, s, cache, gc, margin, ps, rots)) sheets.Add((occ, ps, []));
             else tooBig++;
         }
         return sheets.Select(x => x.ps).ToList();
     }
 
-    static bool TryPlace(bool[,] occ, Sticker s, Dictionary<(Sticker, int), Foot> cache, int gc, double margin, List<Placed> ps)
+    static bool TryPlace(bool[,] occ, Sticker s, Dictionary<(Sticker, int), Foot> cache, int gc, double margin, List<Placed> ps, int[]? rots = null)
     {
         int cols = occ.GetLength(0), rows = occ.GetLength(1);
         (int x, int y, int rot, int bottom)? best = null;
-        foreach (int rot in Rots)
+        foreach (int rot in rots ?? Rots)
         {
             if (!cache.TryGetValue((s, rot), out var f)) cache[(s, rot)] = f = FootOf(s, rot);
             // Posisi dibatasi jejak garis potong (bukan kotak stiker) di dalam area cetak.
@@ -1753,6 +1786,56 @@ public static class Nest
     static Brush Frozen(string c) { var b = (Brush)new BrushConverter().ConvertFromString(c)!; b.Freeze(); return b; }
     static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
+    // Export: grup diganti stiker di dalamnya, dengan posisi dan putaran di lembar (putaran kelipatan 90° bertumpuk tepat). Grupnya sendiri tetap
+    // ikut untuk garis die bingkainya; artwork grup kosong, jadi dilewati pemanggil.
+    public static IEnumerable<Placed> Flat(IEnumerable<Placed> ps)
+    {
+        foreach (var p in ps)
+        {
+            yield return p;
+            if (p.S.Group is not { } kids) continue;
+            var m = Xf(p).Value;
+            foreach (var k in Flat(kids))
+            {
+                var q = new Placed { S = k.S, Rot = (p.Rot + k.Rot) % 360 };
+                var o = m.Transform(Xf(k).Value.Transform(new Point()));
+                var (tx, ty) = q.T;
+                (q.X, q.Y) = (o.X - tx, o.Y - ty);
+                yield return q;
+            }
+        }
+    }
+
+    // Satu stiker di lembar (Tag = Placed). Grup: stiker di dalamnya digambar dengan artwork dan garisnya sendiri; klik tetap mengenai grupnya.
+    static Canvas Piece(Placed p, IReadOnlyCollection<Placed>? sels)
+    {
+        var s = p.S;
+        var c = new Canvas { Width = s.W, Height = s.H, Background = Brushes.Transparent, Tag = p, RenderTransform = Xf(p) };
+        if (s.Group is { } kids)
+            foreach (var k in kids) { var kc = Piece(k, null); kc.IsHitTestVisible = false; c.Children.Add(kc); }
+        else
+        {
+            if (s.BorderGeo is { } bgeo) c.Children.Add(new System.Windows.Shapes.Path { Data = bgeo, Fill = Frozen(s.Border!.Value.Rgb), IsHitTestVisible = false });
+            // artwork di-clip ke garis potongnya sendiri agar tidak menimpa stiker tetangga
+            var art = new Canvas { Width = s.W, Height = s.H, Clip = s.ArtClip, IsHitTestVisible = false };
+            var (src, r) = s.BleedView is { } bv ? (bv, s.BleedRect) : (s.Preview, new Rect(s.Off, s.OffY, s.ArtW, s.ArtH));
+            var img = new Image { Source = src, Width = r.Width, Height = r.Height, Stretch = Stretch.Fill };
+            Canvas.SetLeft(img, r.X);
+            Canvas.SetTop(img, r.Y);
+            art.Children.Add(img);
+            c.Children.Add(art);
+        }
+        if (!Cross.On && s.KissGeo is { } k2) c.Children.Add(new System.Windows.Shapes.Path { Data = k2, Stroke = KissBrush, StrokeThickness = 0.4, IsHitTestVisible = false });
+        if (!Cross.On && s.DieGeo is { } d) c.Children.Add(new System.Windows.Shapes.Path { Data = d, Stroke = DieBrush, StrokeThickness = 0.4, IsHitTestVisible = false });
+        if (sels != null && (p.Bad || sels.Contains(p))) // bingkai merah dan pilihan hanya untuk layar, tidak ikut pratinjau untuk customer
+            c.Children.Add(new System.Windows.Shapes.Rectangle
+            {
+                Width = s.W, Height = s.H, Stroke = p.Bad ? Brushes.Red : SelBrush, StrokeThickness = p.Bad ? 0.8 : 0.6,
+                StrokeDashArray = p.Bad ? null : [3, 2], IsHitTestVisible = false
+            });
+        return c;
+    }
+
     // Satuan kanvas = mm. Tag kanvas = indeks lembar, Tag stiker = Placed. sels null = tanpa pilihan (mis. preview/export).
     public static Canvas Sheet(IEnumerable<Placed> ps, double cw, double ch, double margin, IReadOnlyCollection<Placed>? sels, int index, bool regMarks = false)
     {
@@ -1763,29 +1846,7 @@ public static class Nest
             Width = Math.Max(0, cw - 2 * margin), Height = Math.Max(0, ch - 2 * margin), Stroke = Brushes.LightGray, StrokeThickness = 0.3,
             StrokeDashArray = [4, 4], Margin = new Thickness(margin, margin, 0, 0), IsHitTestVisible = false
         });
-        foreach (var p in ps)
-        {
-            var s = p.S;
-            var c = new Canvas { Width = s.W, Height = s.H, Background = Brushes.Transparent, Tag = p, RenderTransform = Xf(p) };
-            if (s.BorderGeo is { } bgeo) c.Children.Add(new System.Windows.Shapes.Path { Data = bgeo, Fill = Frozen(s.Border!.Value.Rgb), IsHitTestVisible = false });
-            // artwork di-clip ke garis potongnya sendiri agar tidak menimpa stiker tetangga
-            var art = new Canvas { Width = s.W, Height = s.H, Clip = s.ArtClip, IsHitTestVisible = false };
-            var (src, r) = s.BleedView is { } bv ? (bv, s.BleedRect) : (s.Preview, new Rect(s.Off, s.OffY, s.ArtW, s.ArtH));
-            var img = new Image { Source = src, Width = r.Width, Height = r.Height, Stretch = Stretch.Fill };
-            Canvas.SetLeft(img, r.X);
-            Canvas.SetTop(img, r.Y);
-            art.Children.Add(img);
-            c.Children.Add(art);
-            if (!Cross.On && s.KissGeo is { } k) c.Children.Add(new System.Windows.Shapes.Path { Data = k, Stroke = KissBrush, StrokeThickness = 0.4, IsHitTestVisible = false });
-            if (!Cross.On && s.DieGeo is { } d) c.Children.Add(new System.Windows.Shapes.Path { Data = d, Stroke = DieBrush, StrokeThickness = 0.4, IsHitTestVisible = false });
-            if (sels != null && (p.Bad || sels.Contains(p))) // bingkai merah dan pilihan hanya untuk layar, tidak ikut pratinjau untuk customer
-                c.Children.Add(new System.Windows.Shapes.Rectangle
-                {
-                    Width = s.W, Height = s.H, Stroke = p.Bad ? Brushes.Red : SelBrush, StrokeThickness = p.Bad ? 0.8 : 0.6,
-                    StrokeDashArray = p.Bad ? null : [3, 2], IsHitTestVisible = false
-                });
-            root.Children.Add(c);
-        }
+        foreach (var p in ps) root.Children.Add(Piece(p, sels));
         foreach (var (a, b) in Cross.Lines(ps))
             root.Children.Add(new System.Windows.Shapes.Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = Brushes.Black, StrokeThickness = Cross.Mm, IsHitTestVisible = false });
         if (regMarks) RegistrationMarks.Draw(root, cw, ch, margin);

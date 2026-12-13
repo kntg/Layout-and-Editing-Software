@@ -98,9 +98,10 @@ public static class Export
             page.Height = XUnit.FromMillimeter(sheetH[i]);
             using var g = XGraphics.FromPdfPage(page);
             g.ScaleTransform(Pt); // satuan gambar = mm
-            foreach (var p in art ? sheets[i] : [])
+            foreach (var p in art ? Nest.Flat(sheets[i]) : [])
             {
                 var s = p.S;
+                if (s.Group != null) continue; // artwork grup = stiker di dalamnya (Nest.Flat)
                 var st = g.Save();
                 Place(g, p);
                 if (s.BorderGeo is { } bgeo) g.DrawPath(new XSolidBrush(XColor.FromCmyk(s.Border!.Value.C, s.Border.Value.M, s.Border.Value.Y, s.Border.Value.K)), ToPath(bgeo));
@@ -125,7 +126,7 @@ public static class Export
                 }
                 g.Restore(st);
             }
-            foreach (var p in cuts && !Cross.On ? sheets[i] : [])
+            foreach (var p in cuts && !Cross.On ? Nest.Flat(sheets[i]) : [])
             {
                 var st = g.Save();
                 Place(g, p);

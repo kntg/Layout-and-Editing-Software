@@ -1125,6 +1125,131 @@ public static class SelfCheck
             Check(exportBad.Count == 0, "dialog Export: " + string.Join("; ", exportBad));
             log.Add("dialog Export: file print tanpa garis potong, file cutting tanpa artwork, tanda registrasi hanya bila dicentang, JPG lembar pilihan memakai nomor lembar asli");
 
+            // Jadikan grup (permintaan Yansen 2026-12-07): lembar menjadi satu desain seukuran lembar. Export memakai stiker di dalamnya dengan posisi
+            // dan putaran yang bertumpuk tepat (Nest.Flat), artwork tetap ada, dan garis die = tepi lembar.
+            var grpBad = new List<string>();
+            var grp = Loader.GroupOf(sheets[0], A4W, heights[0], "grup");
+            if (grp.W < A4W || grp.H < heights[0] || grp.Grid.GetLength(0) * Nest.Cell != grp.W || grp.Area != grp.Grid.Length)
+                grpBad.Add($"kotak grup {grp.W} x {grp.H} mm, grid {grp.Grid.GetLength(0)} x {grp.Grid.GetLength(1)}");
+            if (grp.DieGeo is not { } frame || Math.Abs(frame.Bounds.Width - A4W) > 0.01 || grp.KissGeo != null) grpBad.Add("garis bingkai grup");
+            foreach (int rot in new[] { 0, 90, 180, 270 })
+            {
+                var gp = new Placed { S = grp, X = 15, Y = 25, Rot = rot };
+                var grpFlat = Nest.Flat([gp]).ToList();
+                if (grpFlat.Count != sheets[0].Count + 1) { grpBad.Add($"putar {rot}: {grpFlat.Count - 1} stiker, harus {sheets[0].Count}"); continue; }
+                for (int k = 0; k < sheets[0].Count; k++)
+                {
+                    var pt = new Point(1.5, 2.5); // titik di dalam kotak stiker
+                    var want = Nest.Xf(gp).Value.Transform(Nest.Xf(grp.Group![k]).Value.Transform(pt));
+                    var got = Nest.Xf(grpFlat[k + 1]).Value.Transform(pt);
+                    if ((want - got).Length > 1e-6) { grpBad.Add($"putar {rot}: stiker {k + 1} bergeser {(want - got).Length:F3} mm"); break; }
+                }
+            }
+            var grpPdf = Path.Combine(dir, "export-grup.pdf");
+            Export.Pdf(grpPdf, [[new Placed { S = grp, Rot = 90 }]], grp.H + 20, [grp.W + 20]);
+            using (var gDoc = PdfReader.Open(grpPdf, PdfDocumentOpenMode.Import))
+            {
+                var grpC = Content(gDoc.Pages[0]);
+                int draws = grpC.Split(" Do").Length - 1;
+                if (draws < sheets[0].Count) grpBad.Add($"export grup: {draws} artwork, harus {sheets[0].Count}");
+                if (!grpC.Contains("1 0 0 0 K")) grpBad.Add("export grup tanpa garis die bingkai");
+                if (sheets[0].Any(p => p.S.KissGeo != null) && !grpC.Contains("0 1 0 0 K")) grpBad.Add("export grup tanpa garis kiss stiker");
+            }
+            File.Delete(grpPdf);
+            // Kasus Yansen: grup A5 x 4 di A3+ harus 2 x 2 di satu lembar, di Hemat dan Rapi.
+            var grpA5 = Loader.GroupOf([], 148, 210, "a5");
+            grpA5.Copies = 4;
+            foreach (bool grpRows in new[] { false, true })
+            {
+                int grpBig;
+                var grpA3 = grpRows ? Nest.Rows([grpA5], 320, 480, Margin, Gap, out grpBig) : Nest.Run([grpA5], 320, 480, Margin, Gap, out grpBig);
+                if (grpA3.Count != 1 || grpA3[0].Count != 4 || grpBig != 0 || Nest.Check(grpA3[0], 320, 480, Margin, false, Gap) != 0)
+                    grpBad.Add($"grup A5 x 4 di A3+ ({(grpRows ? "Rapi" : "Hemat")}): {grpA3.Count} lembar, {string.Join(" + ", grpA3.Select(sh => sh.Count))} pcs");
+            }
+            var grpMarks = Nest.Run([grpA5], 320, 480, Margin, Gap, out _, true); // tanda registrasi aplikasi: hanya dicatat
+
+            // Kasus Yansen dengan isi nyata: lembar A5 dari desain uji dijadikan grup, 4 grup disusun di A3+, lalu export PDF, SVG, dan JPG harus
+            // memuat semua artwork di tempatnya. File PDF dan JPG ditinggalkan di folder ini untuk dilihat (daftar abaikan git: .gitignore).
+            var a5Layout = Nest.Run(items, 148, 210, Margin, Gap, out _);
+            var a5Group = Loader.GroupOf(a5Layout[0], 148, 210, "A5");
+            a5Group.Copies = 4;
+            var a3Layout = Nest.Run([a5Group], 320, 480, Margin, Gap, out _);
+            var a3Heights = a3Layout.Select(_ => 480.0).ToList();
+            int a5Count = a5Layout[0].Count;
+            var a3Bad = new List<string>();
+            if (a3Layout.Count != 1 || a3Layout[0].Count != 4 || Nest.Flat(a3Layout[0]).Count(p => p.S.Group == null) != 4 * a5Count)
+                a3Bad.Add($"{a3Layout.Count} lembar, {string.Join(" + ", a3Layout.Select(sh => sh.Count))} grup, {a5Count} stiker per grup");
+            var a3PdfPath = Path.Combine(dir, "export-grup-a3.pdf");
+            var a3Warn = Export.Pdf(a3PdfPath, a3Layout, 320, a3Heights, false, Margin);
+            if (a3Warn.Count > 0) a3Bad.Add("peringatan export PDF: " + string.Join(" ", a3Warn));
+            using (var a3Doc = PdfReader.Open(a3PdfPath, PdfDocumentOpenMode.Import))
+            {
+                int a3Draws = Content(a3Doc.Pages[0]).Split(" Do").Length - 1;
+                if (a3Doc.PageCount != 1 || a3Draws < 4 * a5Count) a3Bad.Add($"PDF {a3Doc.PageCount} halaman, {a3Draws} artwork, harus 1 halaman dan {4 * a5Count}");
+            }
+            var a3SvgPath = ExportSvg.Svg(Path.Combine(dir, "export-grup-a3.svg"), a3Layout, 320, a3Heights, Margin)[0];
+            var a3Svg = File.ReadAllText(a3SvgPath);
+            int a3Images = Regex.Matches(a3Svg, "<image ").Count, a3Frames = Regex.Matches(a3Svg, "L148,0L148,210L0,210Z").Count;
+            if (a3Images != 4 * a5Count || a3Frames != 4) a3Bad.Add($"SVG {a3Images} gambar (harus {4 * a5Count}), {a3Frames} bingkai die (harus 4)");
+            File.Delete(a3SvgPath);
+            var a3JpgPath = Export.Preview(Path.Combine(dir, "preview-grup.jpg"), a3Layout, 320, a3Heights, Margin)[0];
+            using (var a3Fs = File.OpenRead(a3JpgPath))
+            {
+                var a3Jpg = BitmapDecoder.Create(a3Fs, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+                if (Math.Abs(a3Jpg.PixelWidth - 1333) > 1 || a3Jpg.PixelHeight != 2000) a3Bad.Add($"JPG {a3Jpg.PixelWidth} x {a3Jpg.PixelHeight} px, harus 1333 x 2000");
+            }
+            grpBad.AddRange(a3Bad.Select(x => "A3+ dengan isi nyata: " + x));
+            Check(grpBad.Count == 0, "jadikan grup: " + string.Join("; ", grpBad));
+            log.Add($"jadikan grup: {sheets[0].Count} stiker jadi satu desain {grp.W:0} x {grp.H:0} mm, posisi tepat di 4 putaran, export PDF berisi artwork, kiss, dan die bingkai; grup A5 x 4 muat 2 x 2 di satu A3+ (Hemat dan Rapi); "
+                + $"dengan tanda registrasi aplikasi {string.Join(" + ", grpMarks.Select(sh => sh.Count))} pcs per lembar; "
+                + $"A3+ dengan isi nyata ({a5Count} stiker per grup): PDF 1 halaman dengan {4 * a5Count} artwork, SVG {a3Images} gambar dan {a3Frames} bingkai die, JPG 1333 x 2000 px");
+
+            // Jadikan grup lewat jendela utama (permintaan Yansen 2026-12-07): lembar A5 jadi satu desain, urungkan dan ulangi, desain di dalamnya
+            // dikunci, lalu kertas diganti A3+ dan 4 grup tersusun di satu lembar. Method privat dipanggil lewat reflection seperti pemeriksaan S20.
+            const System.Reflection.BindingFlags GwPriv = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var gw = new MainWindow([]);
+            object? GwGet(string f) => typeof(MainWindow).GetField(f, GwPriv)!.GetValue(gw);
+            object? GwCall(string m, params object?[] a) => (typeof(MainWindow).GetMethod(m, GwPriv) ?? throw new MissingMethodException(nameof(MainWindow), m)).Invoke(gw, a);
+            var gwBad = new List<string>();
+            gw.AddFiles([Path.Combine(dir, "circle.png"), Path.Combine(dir, "logo.pdf"), Path.Combine(dir, "badge.svg")]);
+            var gwItems = (System.Collections.ObjectModel.ObservableCollection<Sticker>)GwGet("items")!;
+            List<List<Placed>> GwSheets() => (List<List<Placed>>)GwGet("sheets")!;
+            var gwPaper = (System.Windows.Controls.ComboBox)gw.FindName("PaperBox");
+            int gwDesigns = gwItems.Count;
+            foreach (var d in gwItems) d.Copies = 2;
+            gwPaper.SelectedItem = "A5"; // jendela belum tampil: ganti kertas hanya mengosongkan lembar, jadi disusun sendiri
+            GwCall("Arrange");
+            int gwOnSheet = GwSheets()[0].Count;
+            var gwCopies = gwItems.Select(d => d.Copies).ToList();
+            GwCall("GroupSheet", 0);
+            var gwGroup = gwItems[^1];
+            if (gwGroup.Group == null || gwItems.Count != gwDesigns + 1 || gwGroup.Group.Count != gwOnSheet || GwSheets()[0] is not [{ } gwOnly] || gwOnly.S != gwGroup)
+                gwBad.Add($"grup tidak terbentuk: {gwItems.Count} desain (harus {gwDesigns + 1}), {gwGroup.Group?.Count} stiker (harus {gwOnSheet})");
+            else if (!gwItems.Take(gwDesigns).Zip(gwCopies).All(x => x.First.Copies == Math.Max(0, x.Second - gwGroup.Group.Count(p => p.S == x.First))))
+                gwBad.Add("pcs desain asal tidak dikurangi");
+            GwCall("Undo");
+            if (gwItems.Count != gwDesigns || GwSheets()[0].Count != gwOnSheet || !gwItems.Select(d => d.Copies).SequenceEqual(gwCopies)) gwBad.Add("urungkan grup tidak mengembalikan lembar dan pcs");
+            GwCall("Redo");
+            if (gwItems.Count != gwDesigns + 1 || gwItems[^1] != gwGroup || GwSheets()[0].Count != 1) gwBad.Add("ulangi grup gagal");
+            var gwLocked = typeof(MainWindow).GetMethod("Locked", GwPriv)!;
+            if (!(bool)gwLocked.Invoke(gw, [gwGroup])! || (bool)gwLocked.Invoke(gw, [gwItems[0]])!) gwBad.Add("kunci grup: hanya grup yang boleh terkunci");
+            GwCall("SplitItem", gwGroup); // tanpa dialog, tidak menambah desain
+            GwCall("Clean", gwGroup);
+            if (gwItems.Count != gwDesigns + 1) gwBad.Add("pisah item atau rapikan mengubah daftar desain grup");
+            gwPaper.SelectedItem = "A3+";
+            gwGroup.Copies = 4;
+            GwCall("Arrange");
+            var gwA3 = GwSheets();
+            if (gwA3.Count != 1 || gwA3[0].Count != 4 || gwA3[0].Any(p => p.S != gwGroup) || Nest.Check(gwA3[0], 320, 480, Margin, false, Gap) != 0)
+                gwBad.Add($"4 grup di A3+: {gwA3.Count} lembar, {string.Join(" + ", gwA3.Select(sh => sh.Count))} grup");
+            // Grup: Print Ticket memuat garis potong stiker di dalamnya, dan opsi garis potong per desain (panel Pilihan) terkunci.
+            var gwSettings = (List<string>)GwCall("TicketSettings")!;
+            if (!gwSettings.Any(t => t.StartsWith(Lang.T("Kiss")))) gwBad.Add("Print Ticket grup: " + string.Join(" | ", gwSettings));
+            GwCall("SetCuts", gwGroup, (new Cut(true, 3, 1), new Cut(false, 0, 0), false));
+            if (gwGroup.OwnCut) gwBad.Add("opsi garis potong tidak terkunci untuk grup");
+            Check(gwBad.Count == 0, "jadikan grup di jendela utama: " + string.Join("; ", gwBad));
+            log.Add($"jadikan grup di jendela utama: lembar A5 ({gwOnSheet} stiker) jadi 1 grup, pcs desain asal turun, urungkan dan ulangi, grup terkunci, 4 grup di satu lembar A3+");
+
             // S18: susun berbaris (permintaan user 2026-11-02), tanpa dan dengan tanda registrasi; lalu desain sedikit mengisi sisa baris
             // rata tengah, desain yang cukup untuk satu baris mulai di baris baru, diputar hanya bila perlu, dan yang terlalu besar dihitung.
             var (rowBad, rowLog) = (new List<string>(), new List<string>());

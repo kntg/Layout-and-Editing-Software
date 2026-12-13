@@ -42,6 +42,8 @@ public sealed class CleanImage
     }
 
     public bool Changed => steps.Count > 0;
+    readonly Stack<BitArray> redo = new(); // langkah yang diurungkan, untuk diulangi
+    public bool CanRedo => redo.Count > 0;
     public double ErasedFraction => (double)erasedCount / (W * H);
 
     bool Clear(int i) => erased[i] || a0[i] <= 16;
@@ -141,6 +143,7 @@ public sealed class CleanImage
     {
         if (n == 0) return 0;
         steps.Add(step);
+        redo.Clear();
         erased.Or(step);
         erasedCount += n;
         return n;
@@ -167,11 +170,23 @@ public sealed class CleanImage
         steps.RemoveAt(steps.Count - 1);
         erased.Xor(last); // langkah tidak pernah tumpang tindih, jadi XOR = buang langkah terakhir
         erasedCount -= Count(last);
+        redo.Push(last);
         return true;
     }
 
+    public bool Redo()
+    {
+        if (!redo.TryPop(out var step)) return false;
+        steps.Add(step);
+        erased.Or(step);
+        erasedCount += Count(step);
+        return true;
+    }
+
+    // Reset bisa diulangi: semua langkah pindah ke redo, langkah pertama paling atas.
     public void Reset()
     {
+        for (int i = steps.Count - 1; i >= 0; i--) redo.Push(steps[i]);
         steps.Clear();
         erased.SetAll(false);
         erasedCount = 0;

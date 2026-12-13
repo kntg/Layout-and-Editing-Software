@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     bool syncingList;
 
     bool syncingSel;
+    TextBox? typedBox; // kotak ukuran panel Pilihan yang isinya diketik operator dan belum diterapkan
 
     public MainWindow(string[] files)
     {
@@ -143,11 +144,12 @@ public partial class MainWindow : Window
         int bad = sheets.Sum(x => x.Count(p => p.Bad));
         if (bad > 0) warn.Add(Lang.T("Overlap", bad));
         if (tooBig > 0) warn.Add(Lang.T("TooBig", tooBig));
-        int low = items.Count(i => i.LowDpi);
+        var allDesigns = Nest.Flat([.. items.Select(x => new Placed { S = x })]).Select(p => p.S).Distinct().ToList(); // termasuk stiker di dalam grup
+        int low = allDesigns.Count(i => i.LowDpi);
         if (low > 0) warn.Add(Lang.T("LowDpi", low));
-        int ras = items.Count(i => i.PdfAsImage);
+        int ras = allDesigns.Count(i => i.PdfAsImage);
         if (ras > 0) warn.Add(Lang.T("PdfAsImage", ras));
-        int cdr = items.Count(i => i.CdrAsImage);
+        int cdr = allDesigns.Count(i => i.CdrAsImage);
         if (cdr > 0) warn.Add(Lang.T("CdrAsImage", cdr));
         WarnText.Text = string.Join("   ", warn);
         WarnPill.Visibility = warn.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -166,6 +168,7 @@ public partial class MainWindow : Window
             syncingSel = true;
             SelSizeBox.Text = F(sel.S.WidthMm);
             SelHeightBox.Text = F(sel.S.ArtH);
+            typedBox = null; // isi kotak baru saja diganti aplikasi
             SelCopiesBox.Text = sel.S.Copies.ToString();
 
             // Sinkronkan panel Opsi Garis Potong dari stiker terpilih
@@ -437,6 +440,7 @@ public partial class MainWindow : Window
 
     void Clean(Sticker it)
     {
+        if (Locked(it)) return;
         if (!it.CanClean) { Redraw(Lang.T("CleanVector")); return; }
         if (!CutsValid()) return;
         var w = new CleanupWindow(Loader.PartImage(it), it.Name) { Owner = this };
@@ -469,6 +473,7 @@ public partial class MainWindow : Window
     // Editor garis potong untuk satu desain: dari menu Lainnya, panel Pilihan, dan menu klik kanan.
     void CutItem(Sticker it)
     {
+        if (Locked(it)) return;
         if (!CutsValid()) return;
         double k = it.WidthMm / it.LoadedW;
         var cuts = CutsOf(it);
@@ -508,6 +513,7 @@ public partial class MainWindow : Window
     // disusun ulang dengan Jarak antar stiker, sehingga garis potong tiap item tidak lagi menyatu.
     void SplitItem(Sticker st)
     {
+        if (Locked(st)) return;
         if (!CutsValid()) return;
         List<Sticker> parts;
         Mouse.OverrideCursor = Cursors.Wait;
@@ -723,6 +729,32 @@ public partial class MainWindow : Window
         Commit();
     }
 
+    // Jadikan grup (permintaan Yansen 2026-12-07): isi lembar i menjadi satu desain seukuran lembar, lalu bisa disusun berulang di kertas lain
+    // (mis. layout A5 ke A3+). Stiker di dalamnya keluar dari jumlah desainnya, supaya Susun otomatis tidak menaruhnya dua kali.
+    // Grup diam di pojok lembar; di kertas yang sama ia keluar margin (merah) sampai kertas diganti.
+    void GroupSheet(int i)
+    {
+        var ps = sheets[i];
+        if (ps.Count == 0) return;
+        var g = Loader.GroupOf(ps, sheetW, sheetH[i], Lang.T("GroupName", PaperBox.SelectedItem as string ?? "Custom", i + 1));
+        foreach (var d in ps.Select(p => p.S).Distinct().ToList()) d.Copies = Math.Max(0, d.Copies - ps.Count(p => p.S == d));
+        items.Add(g);
+        sheets[i] = [new Placed { S = g }];
+        List.Items.Refresh();
+        ClearSel();
+        CheckAll();
+        Redraw(Lang.T("GroupMade", ps.Count));
+        Commit();
+    }
+
+    // Grup dikunci: editor garis, opsi garis, pisah item, dan ubah ukuran memuat ulang file sumber, yang tidak dimiliki grup.
+    bool Locked(Sticker st)
+    {
+        if (st.Group == null) return false;
+        Redraw(Lang.T("GroupLocked"));
+        return true;
+    }
+
     void DeleteSel()
     {
         if (sels.Count == 0) return;
@@ -755,9 +787,10 @@ public partial class MainWindow : Window
 
     // Bagian Pengaturan di Print Ticket: pengaturan yang dipakai untuk layout ini, dari stiker yang mengikuti panel Garis potong. Desain dengan garis
     // potong sendiri ditulis di baris desainnya (Export.TicketLines). null = belum ada stiker di lembar.
+    // Grup tidak punya pengaturan sendiri, jadi dibaca dari stiker di dalamnya.
     List<string>? TicketSettings()
     {
-        if (sheets.SelectMany(sh => sh).OrderBy(p => p.S.OwnCut).FirstOrDefault()?.S is not { } st) return null;
+        if (Nest.Flat(sheets.SelectMany(sh => sh)).Where(p => p.S.Group == null).OrderBy(p => p.S.OwnCut).FirstOrDefault()?.S is not { } st) return null;
         var lines = new List<string>();
         if (st.LoadedKiss.On) lines.Add(Lang.T("TicketCut", Lang.T("Kiss"), st.LoadedKiss.Off, st.LoadedKiss.Smooth));
         if (st.LoadedDie.On) lines.Add(Lang.T("TicketCut", Lang.T("Die"), st.LoadedDie.Off, st.LoadedDie.Smooth));
@@ -1174,8 +1207,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        // Enter di kotak ukuran panel Pilihan langsung menerapkan.
+        if (e.Key == Key.Enter && (e.OriginalSource == SelSizeBox || e.OriginalSource == SelHeightBox)) { CommitTyping(); e.Handled = true; return; }
         if (Keyboard.FocusedElement is TextBox) return;
-        // Kotak pilihan kertas dan daftar desain (audit 2026-11-09, G4): panah, huruf, Spasi, dan Delete milik kontrol itu. F4 tetap Pas layar di daftar desain;
+        // Del di daftar desain = tombol tempat sampah di baris itu.
+        if (e.Key == Key.Delete && e.OriginalSource is ListBoxItem { DataContext: Sticker } row) { RemoveItem_Click(row, e); e.Handled = true; return; }
+        // Kotak pilihan kertas dan daftar desain (audit 2026-11-09, G4): panah, huruf, Spasi, dan Delete milik kontrol itu (Del pada baris desain sudah ditangani di atas). F4 tetap Pas layar di daftar desain;
         // di kotak pilihan F4 membuka daftarnya. Tombol biasa tidak dikecualikan, supaya Delete dan R tetap jalan sesudah tombol diklik.
         if (e.OriginalSource is ComboBox or ComboBoxItem || e.OriginalSource is ListBox or ListBoxItem && e.Key != Key.F4) return;
         double step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
@@ -1336,6 +1373,7 @@ public partial class MainWindow : Window
         // Klik titik pojok stiker terpilih: mulai ubah ukuran (fitur Welcome-UI).
         if (corner >= 0 && sel != null && sels.Count <= 1)
         {
+            if (Locked(sel.S)) return;
             sizing = corner;
             sizeGrab = e.GetPosition(sheet) - Corner(sel, corner); // relatif terhadap pojok: stiker tidak melompat saat titiknya baru diklik
             Sheets.CaptureMouse();
@@ -1603,8 +1641,8 @@ public partial class MainWindow : Window
         if (s is not FrameworkElement fe || fe.DataContext is not Sticker st) return;
 
         int delta = int.TryParse(fe.Tag?.ToString(), out int d) ? d : 1;
-        int next = Math.Max(1, st.Copies + delta); // minimal 1
-        if (next == st.Copies) return;
+        if (delta < 0 && st.Copies <= 1) return; // paling kecil 1; 0 pcs tidak naik saat tombol turun
+        int next = st.Copies + delta;
 
         st.Copies = next;
 
@@ -1621,10 +1659,7 @@ public partial class MainWindow : Window
         }
         syncingList = false;
 
-        // 3) Susun ulang lembar supaya jumlah stiker di kanvas ikut berubah
-        Arrange();
-
-        // 4) Simpan langkah undo
+        // 3) Simpan langkah undo. Lembar baru berubah saat Susun otomatis, seperti angka yang diketik.
         Commit();
     }
 
@@ -1642,7 +1677,7 @@ public partial class MainWindow : Window
 
     void SetCuts(Sticker st, (Cut Kiss, Cut Die, bool Pack)? custom)
     {
-        if (st == null) return;
+        if (st == null || Locked(st)) return;
 
         if (custom is { } c)
         {
@@ -1698,6 +1733,7 @@ public partial class MainWindow : Window
 
     void CutOptItem(Sticker st)
     {
+        if (Locked(st)) return;
         if (!CutsValid()) return; // seperti Edit garis potong: Simpan menyusun ulang lembar, jadi angka di panel harus benar
         var w = new CutOptWindow(st, Kiss, Die) { Owner = this };
         if (w.ShowDialog() != true) return;
@@ -1753,9 +1789,9 @@ public partial class MainWindow : Window
         }
         if (onSticker && sel?.S is Sticker st)
         {
-            Add("CutEdit", "", () => CutItem(st));
-            Add("CutOpt", "", () => CutOptItem(st));
-            Add("SplitItems", "", () => SplitItem(st));
+            Add("CutEdit", "", () => CutItem(st), st.Group == null);
+            Add("CutOpt", "", () => CutOptItem(st), st.Group == null);
+            Add("SplitItems", "", () => SplitItem(st), st.Group == null);
             Add("Clean", "", () => Clean(st), st.CanClean);
             m.Items.Add(new Separator());
             Add("RotSel", "R", RotateSel);
@@ -1767,6 +1803,7 @@ public partial class MainWindow : Window
         {
             Add("PasteSel", "Ctrl+V", Paste, clipSheet >= 0);
             Add("DupThisSheet", "", () => DuplicateSheet(selSheet), sheets[selSheet].Count > 0);
+            Add("GroupSheet", "", () => GroupSheet(selSheet), sheets[selSheet].Count > 0);
             m.Items.Add(new Separator());
             Add("Compact", "", () => Compact_Click(this, new RoutedEventArgs()));
             Add("Nest", "Ctrl+L", Arrange);
@@ -1833,11 +1870,15 @@ public partial class MainWindow : Window
         if (sel != null) Redraw(); 
     }
 
+    void SelBox_Typed(object s, TextChangedEventArgs e) { if (!syncingSel) typedBox = (TextBox)s; }
+
     // Lebar dan tinggi di panel Pilihan: hanya stiker terpilih yang berubah, seperti titik pojok (keputusan user 2026-11-07). Pojok kiri-atas tetap.
     // Kunci rasio menyala: sisi lainnya ikut sebanding. Dilepas (rasio bebas): sisi lainnya tetap.
+    // Hanya angka yang diketik yang diterapkan, walaupun sama dengan yang tampil: itu menyamakan semua stiker terpilih.
     void SelSize_LostFocus(object s, RoutedEventArgs e)
     {
-        if (sel == null || MmText.Parse(SelSizeBox.Text) is not { } w || w <= 0 || Math.Abs(w - sel.S.WidthMm) < 0.05) return;
+        if (typedBox != SelSizeBox || sel == null || MmText.Parse(SelSizeBox.Text) is not { } w || w <= 0 || sels.Any(p => Locked(p.S))) return;
+        typedBox = null;
         bool free = LockRatio.IsChecked != true;
         var picked = sels.Where(p => Math.Abs(p.S.ArtW - w) >= 0.05).ToList();
         if (picked.Count > 0) ResizeSel(picked, d => (w, free ? d.ArtH : d.ArtH * w / d.ArtW), p => new Point(p.X, p.Y));
@@ -1845,7 +1886,8 @@ public partial class MainWindow : Window
 
     void SelHeight_LostFocus(object s, RoutedEventArgs e)
     {
-        if (sel == null || SelHeightBox.Text == F(sel.S.ArtH) || MmText.Parse(SelHeightBox.Text) is not { } h || h <= 0 || Math.Abs(h - sel.S.ArtH) < 0.05) return; // teks tidak diubah: tinggi tampil dibulatkan
+        if (typedBox != SelHeightBox || sel == null || MmText.Parse(SelHeightBox.Text) is not { } h || h <= 0 || sels.Any(p => Locked(p.S))) return;
+        typedBox = null;
         bool free = LockRatio.IsChecked != true;
         var picked = sels.Where(p => Math.Abs(p.S.ArtH - h) >= 0.05).ToList();
         if (picked.Count > 0) ResizeSel(picked, d => (free ? d.ArtW : d.ArtW * h / d.ArtH, h), p => new Point(p.X, p.Y));

@@ -35,12 +35,13 @@ public static class ExportSvg
                  width="{F(cw)}mm" height="{F(ch)}mm" viewBox="0 0 {F(cw)} {F(ch)}">
             """);
         sb.AppendLine();
+        var flat = Nest.Flat(ps).ToList(); // grup: artwork dan garis stiker di dalamnya, plus garis die bingkai grup
 
         // Layer 1: Artwork
         if (art)
         {
             sb.AppendLine("""  <g id="artwork" inkscape:label="Artwork" inkscape:groupmode="layer">""");
-            for (int i = 0; i < ps.Count; i++) Artwork(sb, ps[i], i);
+            for (int i = 0; i < flat.Count; i++) Artwork(sb, flat[i], i);
             sb.AppendLine("  </g>");
         }
 
@@ -56,12 +57,12 @@ public static class ExportSvg
         {
             // Layer 2: Kiss Cut
             sb.AppendLine("""  <g id="kiss-cut" inkscape:label="Kiss Cut" inkscape:groupmode="layer" fill="none" stroke="#EC008C" stroke-width="0.1">""");
-            foreach (var p in ps) if (p.S.KissGeo is { } k) CutPath(sb, p, k);
+            foreach (var p in flat) if (p.S.KissGeo is { } k) CutPath(sb, p, k);
             sb.AppendLine("  </g>");
 
             // Layer 3: Die Cut
             sb.AppendLine("""  <g id="die-cut" inkscape:label="Die Cut" inkscape:groupmode="layer" fill="none" stroke="#00AEEF" stroke-width="0.1">""");
-            foreach (var p in ps) if (p.S.DieGeo is { } d) CutPath(sb, p, d);
+            foreach (var p in flat) if (p.S.DieGeo is { } d) CutPath(sb, p, d);
             sb.AppendLine("  </g>");
         }
 
@@ -84,6 +85,7 @@ public static class ExportSvg
     static void Artwork(StringBuilder sb, Placed p, int n)
     {
         var s = p.S;
+        if (s.Group != null) return; // artwork grup = stiker di dalamnya (Nest.Flat)
         var (tx, ty) = p.T;
         var xf = $"translate({F(p.X + tx)},{F(p.Y + ty)}) rotate({p.Rot})";
         // ponytail: SVG tidak punya CMYK; warna border memakai warna layar (Cmyk.Rgb). Warna cetak tetap dari export PDF.
