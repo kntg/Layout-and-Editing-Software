@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf;
+using PdfSharp.Pdf.Advanced;
 
 namespace StickerLayout;
 
@@ -16,6 +17,9 @@ public static class Export
     static readonly XColor KissColor = XColor.FromCmyk(0, 1, 0, 0), DieColor = XColor.FromCmyk(1, 0, 0, 0);
 
     static Export() => GlobalFontSettings.UseWindowsFontsUnderWindows = true; // teks Print Ticket memakai font Windows
+
+    // Tanda pada stream PDF yang hanya berisi garis buatan Printech (lihat Loader.StripLines).
+    internal const string LinesKey = "/PrintechLines";
 
     // Print Ticket: ringkasan 1 halaman A4 untuk lampiran nota kasir/SPK.
     public static void Ticket(string path, string paper, IList<List<Placed>> sheets, double cw, IList<double> sheetH, double margin, IEnumerable<string> settings)
@@ -42,8 +46,8 @@ public static class Export
     {
         var lines = new List<(string, int, double)>();
         void Line(string text, int style = 0, double next = 6) => lines.Add((text, style, next));
-        var all = sheets.SelectMany(x => x).ToList();
-        double fill = sheets.Select((_, i) => Yield.Fillable(cw, sheetH[i], margin)).Sum(), use = fill > 0 ? all.Sum(p => p.S.AreaMm2) / fill : 0;
+        var all = Nest.Stickers(sheets.SelectMany(x => x)).ToList();
+        double use = Yield.Use(sheets, cw, sheetH, margin);
         bool regular = Yield.Regular(all);
         var t = Yield.Target(regular);
         Line(App.Brand + " — Print Ticket", 2, 9);
@@ -57,7 +61,7 @@ public static class Export
         const int MaxSheets = 10, MaxDesigns = 20;
         Line(Lang.T("TicketPerSheet"), 1);
         for (int i = 0; i < Math.Min(sheets.Count, MaxSheets); i++)
-            Line(Lang.T("TicketSheetLine", i + 1, sheets[i].Count, Yield.Shown(Yield.Use(sheets[i], cw, sheetH[i], margin))), 0, 5);
+            Line(Lang.T("TicketSheetLine", i + 1, Nest.Stickers(sheets[i]).Count(), Yield.Shown(Yield.Use(sheets[i], cw, sheetH[i], margin))), 0, 5);
         if (sheets.Count > MaxSheets) Line(Lang.T("TicketMore", sheets.Count - MaxSheets), 0, 5);
         Line("", 0, 5);
         var designs = all.GroupBy(p => p.S).ToList();
@@ -96,63 +100,72 @@ public static class Export
             var page = doc.AddPage();
             page.Width = XUnit.FromMillimeter(cw);
             page.Height = XUnit.FromMillimeter(sheetH[i]);
-            using var g = XGraphics.FromPdfPage(page);
-            g.ScaleTransform(Pt); // satuan gambar = mm
-            foreach (var p in art ? Nest.Flat(sheets[i]) : [])
+            using (var g = XGraphics.FromPdfPage(page))
             {
-                var s = p.S;
-                if (s.Group != null) continue; // artwork grup = stiker di dalamnya (Nest.Flat)
-                var st = g.Save();
-                Place(g, p);
-                if (s.BorderGeo is { } bgeo) g.DrawPath(new XSolidBrush(XColor.FromCmyk(s.Border!.Value.C, s.Border.Value.M, s.Border.Value.Y, s.Border.Value.K)), ToPath(bgeo));
-                g.IntersectClip(ToPath(s.ArtClip));
-                var form = s.Pdf == null ? null : Form(forms, s.Pdf, warn);
-                if (form != null)
+                g.ScaleTransform(Pt); // satuan gambar = mm
+                foreach (var p in art ? Nest.Flat(sheets[i]) : [])
                 {
-                    form.PageIndex = s.Page;
-                    g.DrawImage(form, s.Full.X, s.Full.Y, s.Full.Width, s.Full.Height);
-                }
-                else if (s.Pdf == null)
-                {
-                    if (!images.TryGetValue(s, out var img)) images[s] = img = XImage.FromStream(new MemoryStream(s.BleedPng ?? s.Raster));
-                    var r = s.BleedPng != null ? s.BleedRect : s.Full;
-                    g.DrawImage(img, r.X, r.Y, r.Width, r.Height);
-                }
-                else
-                {
-                    // PDF gagal diimpor PDFsharp: tempel render layar (resolusi lebih rendah, warna RGB)
-                    if (!images.TryGetValue(s, out var img)) images[s] = img = XImage.FromStream(new MemoryStream(Loader.Png(s.Preview)));
-                    g.DrawImage(img, s.Off, s.OffY, s.ArtW, s.ArtH);
-                }
-                g.Restore(st);
-            }
-            foreach (var p in cuts && !Cross.On ? Nest.Flat(sheets[i]) : [])
-            {
-                var st = g.Save();
-                Place(g, p);
-                if (p.S.KissGeo is { } k) g.DrawPath(new XPen(KissColor, 0.1), ToPath(k));
-                if (p.S.DieGeo is { } d) g.DrawPath(new XPen(DieColor, 0.1), ToPath(d));
-                g.Restore(st);
-            }
-            // Garis cross dicetak bersama artwork (potong manual), hitam 100%.
-            if (art)
-            {
-                var crossPen = new XPen(XColor.FromCmyk(0, 0, 0, 1), Cross.Mm);
-                foreach (var (a, b) in Cross.Lines(sheets[i])) g.DrawLine(crossPen, a.X, a.Y, b.X, b.Y);
-            }
-            if (regMarks)
-            {
-                // Satu XGraphicsPath per siku (A → C → B) agar tiap tanda jadi satu subpath:
-                // titik sudut C muncul sekali, sehingga di vektor PDF garis benar-benar menyambung.
-                var pen = new XPen(XColor.FromCmyk(0, 0, 0, 1), RegistrationMarks.Stroke);
-                foreach (var (a, c, b) in RegistrationMarks.Corners(cw, sheetH[i], margin))
-                {
-                    var mark = new XGraphicsPath();
-                    mark.AddLine(new XPoint(a.X, a.Y), new XPoint(c.X, c.Y));
-                    mark.AddLine(new XPoint(c.X, c.Y), new XPoint(b.X, b.Y));
-                    g.DrawPath(pen, mark);
+                    var s = p.S;
+                    if (s.Group != null) continue; // artwork grup = stiker di dalamnya (Nest.Flat)
+                    var st = g.Save();
+                    Place(g, p);
+                    if (s.BorderGeo is { } bgeo) g.DrawPath(new XSolidBrush(XColor.FromCmyk(s.Border!.Value.C, s.Border.Value.M, s.Border.Value.Y, s.Border.Value.K)), ToPath(bgeo));
+                    g.IntersectClip(ToPath(s.ArtClip));
+                    var form = s.Pdf == null ? null : Form(forms, s.Pdf, warn);
+                    if (form != null)
+                    {
+                        form.PageIndex = s.Page;
+                        g.DrawImage(form, s.Full.X, s.Full.Y, s.Full.Width, s.Full.Height);
+                    }
+                    else if (s.Pdf == null)
+                    {
+                        if (!images.TryGetValue(s, out var img)) images[s] = img = XImage.FromStream(new MemoryStream(s.BleedPng ?? s.Raster));
+                        var r = s.BleedPng != null ? s.BleedRect : s.Full;
+                        g.DrawImage(img, r.X, r.Y, r.Width, r.Height);
+                    }
+                    else
+                    {
+                        // PDF gagal diimpor PDFsharp: tempel render layar (resolusi lebih rendah, warna RGB)
+                        if (!images.TryGetValue(s, out var img)) images[s] = img = XImage.FromStream(new MemoryStream(Loader.Png(s.Preview)));
+                        g.DrawImage(img, s.Off, s.OffY, s.ArtW, s.ArtH);
+                    }
+                    g.Restore(st);
                 }
             }
+            // Garis (potong, cross, tanda registrasi) ditulis di stream sendiri yang bertanda, supaya Loader bisa membuangnya bila file ini
+            // dimasukkan lagi sebagai desain (temuan leader: bekas garis ikut menjadi gambar).
+            using (var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
+            {
+                g.ScaleTransform(Pt);
+                foreach (var p in cuts && !Cross.On ? Nest.Flat(sheets[i]) : [])
+                {
+                    var st = g.Save();
+                    Place(g, p);
+                    if (p.S.KissGeo is { } k) g.DrawPath(new XPen(KissColor, 0.1), ToPath(k));
+                    if (p.S.DieGeo is { } d) g.DrawPath(new XPen(DieColor, 0.1), ToPath(d));
+                    g.Restore(st);
+                }
+                // Garis cross dicetak bersama artwork (potong manual), hitam 100%.
+                if (art)
+                {
+                    var crossPen = new XPen(XColor.FromCmyk(0, 0, 0, 1), Cross.Mm);
+                    foreach (var (a, b) in Cross.Lines(sheets[i])) g.DrawLine(crossPen, a.X, a.Y, b.X, b.Y);
+                }
+                if (regMarks)
+                {
+                    // Satu XGraphicsPath per siku (A → C → B) agar tiap tanda jadi satu subpath:
+                    // titik sudut C muncul sekali, sehingga di vektor PDF garis benar-benar menyambung.
+                    var pen = new XPen(XColor.FromCmyk(0, 0, 0, 1), RegistrationMarks.Stroke);
+                    foreach (var (a, c, b) in RegistrationMarks.Corners(cw, sheetH[i], margin))
+                    {
+                        var mark = new XGraphicsPath();
+                        mark.AddLine(new XPoint(a.X, a.Y), new XPoint(c.X, c.Y));
+                        mark.AddLine(new XPoint(c.X, c.Y), new XPoint(b.X, b.Y));
+                        g.DrawPath(pen, mark);
+                    }
+                }
+            }
+            if (page.Contents.Elements[page.Contents.Elements.Count - 1] is PdfReference { Value: PdfDictionary lines }) lines.Elements.SetBoolean(LinesKey, true);
         }
         doc.Save(path);
         return warn;

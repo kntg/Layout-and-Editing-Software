@@ -504,6 +504,8 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="Check" Width="22" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="11"
                                        Foreground="{StaticResource AccentText}" VerticalAlignment="Center" Visibility="Hidden"/>
+                            <!-- Ikon item (menu desain) menempati kolom centang; tidak ada item yang punya keduanya. -->
+                            <ContentPresenter ContentSource="Icon" HorizontalAlignment="Left" VerticalAlignment="Center"/>
                             <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
                             <TextBlock x:Name="Gesture" Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{StaticResource Dim}"
                                        Margin="32,0,0,0" VerticalAlignment="Center"/>

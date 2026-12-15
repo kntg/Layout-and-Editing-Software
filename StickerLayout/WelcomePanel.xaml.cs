@@ -45,16 +45,10 @@ public partial class WelcomePanel : UserControl
         // ---- Drag & Drop KHUSUS di dalam Border ----
     private void DropZone_DragOver(object sender, DragEventArgs e)
     {
-        if (e.Data.GetDataPresent(DataFormats.FileDrop))
-        {
-            e.Effects = DragDropEffects.Copy;
-            // Opsional: Beri efek visual saat file di-drag ke atas border
-            DropZone.BorderBrush = (Brush)FindResource("Accent"); 
-        }
-        else
-        {
-            e.Effects = DragDropEffects.None;
-        }
+        bool ok = MainWindow.Dropped(e).Length > 0; // sama dengan editor: hanya format yang didukung
+        e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+        // Opsional: Beri efek visual saat file di-drag ke atas border
+        if (ok) DropZone.BorderBrush = (Brush)FindResource("Accent");
         e.Handled = true;
     }
 
@@ -76,14 +70,11 @@ public partial class WelcomePanel : UserControl
         DropZone.BorderBrush = (Brush)FindResource("LineHi");
         DropIcon.Foreground = (Brush)FindResource("Dim");
 
-        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        var files = MainWindow.Dropped(e);
+        if (files.Length > 0 && Window.GetWindow(this) is MainWindow main)
         {
-            string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-            if (files.Length > 0 && Window.GetWindow(this) is MainWindow main)
-            {
-                // Panggil AddFiles LANGSUNG
-                main.AddFiles(files); 
-            }
+            // Panggil AddFiles LANGSUNG
+            main.AddFiles(files);
         }
         e.Handled = true;
     }

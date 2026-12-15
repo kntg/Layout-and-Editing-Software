@@ -92,6 +92,19 @@ public static class SelfCheck
             int cropEmpty = crop.CropTo(new Int32Rect(4, 4, 0, 3));
             Check(cropAll == 100 && cropN == 80 && cropIn == 20 && cropUndo && cropEmpty == 0 && crop.OpaqueCount(0) == 100,
                 $"crop kotak: {cropAll} piksel, crop 4x5 menghapus {cropN} dan menyisakan {cropIn}, urungkan {cropUndo}, kotak kosong menghapus {cropEmpty}");
+            // Ulangi (Ctrl+Y) di Rapikan: mengembalikan langkah yang diurungkan atau di-reset; langkah baru membuang antrean ulangi.
+            var rd = new CleanImage(Loader.Png(Draw(dc => dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 10, 10)), 10, 10)));
+            rd.CropTo(new Int32Rect(0, 0, 10, 8));
+            rd.CropTo(new Int32Rect(0, 0, 10, 5));
+            bool redoBack = rd.Undo() && rd.Redo() && rd.OpaqueCount(0) == 50;
+            rd.Undo();
+            rd.CropTo(new Int32Rect(0, 0, 6, 10));
+            bool redoDropped = !rd.CanRedo && rd.OpaqueCount(0) == 48;
+            rd.Reset();
+            int rdReset = rd.OpaqueCount(0);
+            bool redoReset = rd.Redo() && rd.OpaqueCount(0) == 80;
+            Check(redoBack && redoDropped && rdReset == 100 && redoReset,
+                $"ulangi: kembali {redoBack}, dibuang langkah baru {redoDropped}, reset menyisakan {rdReset}, ulangi sesudah reset {redoReset}");
             Check(ci.OpaqueCount(2) < afterText, "kikis tepi tidak mengurangi piksel");
             var cleaned = Loader.Load(blueJpg, 0, 40, kiss, new Cut(false, 0, 0), edited: ci.ToPng(1));
             Check(cleaned.Edited != null && cleaned.Raster == cleaned.Edited, "hasil rapikan tidak dipakai untuk export");
@@ -1125,6 +1138,42 @@ public static class SelfCheck
             Check(exportBad.Count == 0, "dialog Export: " + string.Join("; ", exportBad));
             log.Add("dialog Export: file print tanpa garis potong, file cutting tanpa artwork, tanda registrasi hanya bila dicentang, JPG lembar pilihan memakai nomor lembar asli");
 
+            // File hasil export yang dimasukkan lagi (temuan leader): garis potong, cross, dan tanda registrasi tidak ikut menjadi gambar.
+            // Pembandingnya file tanpa garis apa pun; ukuran artwork sesudah dimuat harus sama.
+            var reBad = new List<string>();
+            int reKind = Cross.Kind;
+            foreach (var (ext, crossKind) in new[] { (".pdf", 0), (".pdf", 1), (".svg", 0), (".svg", 1) })
+            {
+                string plain = Path.Combine(dir, $"ulang-polos-{crossKind}{ext}"), lined = Path.Combine(dir, $"ulang-garis-{crossKind}{ext}");
+                void Out(string file, bool lines)
+                {
+                    Cross.Kind = lines ? crossKind : 0;
+                    if (ext == ".pdf") Export.Pdf(file, [sheets[0]], A4W, [heights[0]], lines, Margin, cuts: lines);
+                    else ExportSvg.Svg(file, [sheets[0]], A4W, [heights[0]], Margin, lines, cuts: lines);
+                }
+                Out(plain, false);
+                Out(lined, true);
+                Sticker want = Loader.Load(plain, 0, 0, kiss, die), got = Loader.Load(lined, 0, 0, kiss, die);
+                if (Math.Abs(got.ArtW - want.ArtW) > 0.2 || Math.Abs(got.ArtH - want.ArtH) > 0.2)
+                    reBad.Add($"{ext} cross {crossKind}: {got.ArtW:F1}x{got.ArtH:F1} mm, harus {want.ArtW:F1}x{want.ArtH:F1} mm");
+                if (ext == ".pdf")
+                {
+                    if (got.Pdf == null) reBad.Add($"cross {crossKind}: PDF tidak dimuat sebagai vektor");
+                    else
+                    {
+                        using var reDoc = PdfReader.Open(got.Pdf, PdfDocumentOpenMode.Import);
+                        var reC = Content(reDoc.Pages[0]);
+                        if (reC.Contains("0 1 0 0 K") || reC.Contains("1 0 0 0 K") || reC.Contains("0 0 0 1 K") || !reC.Contains(" Do"))
+                            reBad.Add($"cross {crossKind}: salinan PDF masih berisi garis atau kehilangan artwork");
+                    }
+                }
+                File.Delete(plain);
+                File.Delete(lined);
+            }
+            Cross.Kind = reKind;
+            Check(reBad.Count == 0, "impor ulang file export: " + string.Join("; ", reBad));
+            log.Add("impor ulang file export PDF dan SVG: garis potong, cross, dan tanda registrasi tidak ikut menjadi gambar");
+
             // Jadikan grup (permintaan Yansen 2026-12-07): lembar menjadi satu desain seukuran lembar. Export memakai stiker di dalamnya dengan posisi
             // dan putaran yang bertumpuk tepat (Nest.Flat), artwork tetap ada, dan garis die = tepi lembar.
             var grpBad = new List<string>();
@@ -1221,6 +1270,10 @@ public static class SelfCheck
             GwCall("Arrange");
             int gwOnSheet = GwSheets()[0].Count;
             var gwCopies = gwItems.Select(d => d.Copies).ToList();
+            GwSheets()[0][0].Bad = true;
+            GwCall("GroupSheet", 0);
+            if (gwItems.Count != gwDesigns) gwBad.Add("lembar dengan stiker merah tetap bisa dijadikan grup");
+            GwSheets()[0][0].Bad = false;
             GwCall("GroupSheet", 0);
             var gwGroup = gwItems[^1];
             if (gwGroup.Group == null || gwItems.Count != gwDesigns + 1 || gwGroup.Group.Count != gwOnSheet || GwSheets()[0] is not [{ } gwOnly] || gwOnly.S != gwGroup)
@@ -1247,8 +1300,63 @@ public static class SelfCheck
             if (!gwSettings.Any(t => t.StartsWith(Lang.T("Kiss")))) gwBad.Add("Print Ticket grup: " + string.Join(" | ", gwSettings));
             GwCall("SetCuts", gwGroup, (new Cut(true, 3, 1), new Cut(false, 0, 0), false));
             if (gwGroup.OwnCut) gwBad.Add("opsi garis potong tidak terkunci untuk grup");
+            // Persen bahan, pcs Print Ticket, dan garis cross dihitung dari stiker di dalam grup, bukan dari kotak grupnya.
+            double gwArea = gwA3.SelectMany(sh => sh).Sum(g => g.S.Group?.Sum(k => k.S.AreaMm2) ?? 0);
+            if (gwA3.Count != 1 || Math.Abs(Yield.Use(gwA3[0], 320, 480, Margin) - gwArea / Yield.Fillable(320, 480, Margin)) > 1e-9) gwBad.Add("persen bahan grup");
+            if (!Export.TicketLines("A3+", gwA3, 320, [480], Margin, []).Any(t => t.Text == Lang.T("TicketPcs", 4 * gwOnSheet)))
+                gwBad.Add("Print Ticket tidak menghitung stiker di dalam grup");
+            int gwKind = Cross.Kind;
+            Cross.Kind = 2;
+            var gwLines = Cross.Lines(gwA3[0]);
+            if (gwLines.Count == 0 || !gwLines.SequenceEqual(Cross.Lines(Nest.Stickers(gwA3[0])))) gwBad.Add("garis cross tidak mengikuti stiker di dalam grup");
+            Cross.Kind = gwKind;
             Check(gwBad.Count == 0, "jadikan grup di jendela utama: " + string.Join("; ", gwBad));
             log.Add($"jadikan grup di jendela utama: lembar A5 ({gwOnSheet} stiker) jadi 1 grup, pcs desain asal turun, urungkan dan ulangi, grup terkunci, 4 grup di satu lembar A3+");
+
+            // Panel Pilihan: angka yang tidak diketik tidak mengubah ukuran, lebar yang diketik menyamakan semua yang terpilih (permintaan Yansen);
+            // garis potong sendiri tidak berubah hanya karena angka satuan inci dibulatkan; pcs yang diketik jadi satu langkah Urungkan.
+            var pw = new MainWindow([]);
+            object? PwGet(string f) => typeof(MainWindow).GetField(f, GwPriv)!.GetValue(pw);
+            object? PwCall(string m, params object?[] a) => (typeof(MainWindow).GetMethod(m, GwPriv) ?? throw new MissingMethodException(nameof(MainWindow), m)).Invoke(pw, a);
+            T PwName<T>(string n) => (T)pw.FindName(n);
+            PwName<System.Windows.Controls.TextBox>("WidthBox").Text = "30"; // gambar 30 mm; PDF memakai ukuran aslinya (±49 mm)
+            pw.AddFiles([Path.Combine(dir, "circle.png"), Path.Combine(dir, "logo.pdf")]);
+            var pwItems = (System.Collections.ObjectModel.ObservableCollection<Sticker>)PwGet("items")!;
+            Placed PwPick(int i) => ((List<List<Placed>>)PwGet("sheets")!).SelectMany(x => x).First(p => p.S == pwItems[i]);
+            void PwSelect(int i) { PwCall("SelectOne", PwPick(i)); PwCall("Redraw", (object?)null); }
+            var pwSize = PwName<System.Windows.Controls.TextBox>("SelSizeBox");
+            PwSelect(0);
+            PwCall("Toggle", PwPick(1));
+            PwCall("Redraw", (object?)null);
+            double pwW0 = pwItems[0].ArtW, pwW1 = pwItems[1].ArtW;
+            PwCall("SelSize_LostFocus", pwSize, new RoutedEventArgs());
+            bool pwUntouched = Math.Abs(pwW1 - pwW0) > 10 && pwItems[0].ArtW == pwW0 && pwItems[1].ArtW == pwW1;
+            string pwShown = pwSize.Text;
+            pwSize.Text = "";
+            pwSize.Text = pwShown; // diketik ulang angka yang sama
+            PwCall("SelSize_LostFocus", pwSize, new RoutedEventArgs());
+            bool pwSame = pwItems.All(s => Math.Abs(s.ArtW - pwW1) < 0.1);
+            PwSelect(0);
+            PwName<System.Windows.Controls.CheckBox>("OwnFollowBox").IsChecked = false;
+            bool pwOwn = pwItems[0].OwnCut;
+            var pwUnits = PwName<System.Windows.Controls.MenuItem>("UnitMenu").Items.OfType<System.Windows.Controls.MenuItem>().ToList();
+            PwCall("Unit_Click", pwUnits[3], new RoutedEventArgs());
+            PwSelect(0);
+            var pwBefore = pwItems[0];
+            PwCall("OwnCuts_Changed", pw, new RoutedEventArgs());
+            bool pwRounded = ReferenceEquals(pwItems[0], pwBefore);
+            PwCall("Unit_Click", pwUnits[0], new RoutedEventArgs());
+            int pwCopies = pwItems[0].Copies;
+            pwItems[0].Copies = pwCopies + 3;
+            PwCall("Copies_Done", pw, new RoutedEventArgs());
+            PwCall("Undo");
+            bool pwBack = pwItems[0].Copies == pwCopies;
+            PwCall("Redo");
+            bool pwAgain = pwItems[0].Copies == pwCopies + 3;
+            Check(pwUntouched && pwSame && pwOwn && pwRounded && pwBack && pwAgain,
+                $"panel Pilihan: tanpa ketik tidak berubah {pwUntouched}, lebar diketik menyamakan {pwSame}, lepas ikuti panel {pwOwn}, "
+                + $"satuan inci tidak mengubah garis {pwRounded}, urungkan pcs {pwBack}, ulangi pcs {pwAgain}");
+            log.Add("panel Pilihan: lebar yang diketik menyamakan semua yang terpilih, satuan inci tidak mengubah garis potong sendiri, pcs ketikan bisa diurungkan");
 
             // S18: susun berbaris (permintaan user 2026-11-02), tanpa dan dengan tanda registrasi; lalu desain sedikit mengisi sisa baris
             // rata tengah, desain yang cukup untuk satu baris mulai di baris baru, diputar hanya bila perlu, dan yang terlalu besar dihitung.

@@ -239,7 +239,7 @@
                                                             </Grid.ColumnDefinitions>
                                                             <TextBox Width="50" Style="{StaticResource Num}" Text="{Binding WidthMm, Converter={x:Static local:MmText.I}}" ToolTip="{DynamicResource WidthTip}"/>
                                                             <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" ToolTip="{Binding HText}" Text="{Binding HText}" Style="{StaticResource Small}" Margin="4,0,4,0"/>
-                                                            <TextBox Grid.Column="2" Width="34" Style="{StaticResource Num}" Text="{Binding Copies, UpdateSourceTrigger=PropertyChanged}" LostFocus="ListCopies_LostFocus" ToolTip="{DynamicResource QtyTip}"/>
+                                                            <TextBox Grid.Column="2" Width="34" Style="{StaticResource Num}" Text="{Binding Copies, UpdateSourceTrigger=PropertyChanged}" LostKeyboardFocus="Copies_Done" ToolTip="{DynamicResource QtyTip}"/>
                                                             <StackPanel Grid.Column="3" Margin="2,0,0,0" VerticalAlignment="Center">
                                                                 <Button Style="{StaticResource IconBtn}" Tag="1" Click="StepCopies_Click" Height="10" Width="14" Padding="0" Margin="0" FontSize="7"
                                                                         Content="&#xE70E;" ToolTip="{DynamicResource QtyUp}" AutomationProperties.Name="{DynamicResource QtyUp}"/>
@@ -271,56 +271,7 @@
 
                                                         <Button x:Name="MoreBtn" Style="{StaticResource IconBtn}" Content="&#xE712;" Height="20"
                                                                 Click="MoreItem_Click"
-                                                                ToolTip="{DynamicResource MoreTip}" AutomationProperties.Name="{DynamicResource MoreTip}">
-                                                            <Button.Resources>
-                                                                <Popup x:Key="MorePopup" Placement="Right" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                                                    <Border Background="{StaticResource Ink1}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                                                            CornerRadius="4" Padding="2">
-                                                                        <StackPanel>
-                                                                            <!-- Menu Rapikan (Clean) -->
-                                                                            <MenuItem Tag="Clean" ToolTipService.ShowOnDisabled="True">
-                                                                                <MenuItem.Header>
-                                                                                    <StackPanel Orientation="Horizontal" IsHitTestVisible="False">
-                                                                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE75C;" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                                                        <TextBlock Text="{DynamicResource Clean}" FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                                                                                    </StackPanel>
-                                                                                </MenuItem.Header>
-                                                                            </MenuItem>
-
-                                                                            <!-- Menu Garis Potong (Cut) -->
-                                                                            <MenuItem Tag="Cut">
-                                                                                <MenuItem.Header>
-                                                                                    <StackPanel Orientation="Horizontal" IsHitTestVisible="False">
-                                                                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70F;" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                                                        <TextBlock Text="{DynamicResource CutEdit}" FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                                                                                    </StackPanel>
-                                                                                </MenuItem.Header>
-                                                                            </MenuItem>
-
-                                                                            <!-- Menu Opsi Garis Potong (CutOpt) -->
-                                                                            <MenuItem Tag="CutOpt">
-                                                                                <MenuItem.Header>
-                                                                                    <StackPanel Orientation="Horizontal" IsHitTestVisible="False">
-                                                                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                                                        <TextBlock Text="{DynamicResource CutOpt}" FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                                                                                    </StackPanel>
-                                                                                </MenuItem.Header>
-                                                                            </MenuItem>
-
-                                                                            <!-- Menu Pisah jadi item (Split) -->
-                                                                            <MenuItem Tag="Split" ToolTipService.ShowOnDisabled="True">
-                                                                                <MenuItem.Header>
-                                                                                    <StackPanel Orientation="Horizontal" IsHitTestVisible="False">
-                                                                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B9;" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                                                        <TextBlock Text="{DynamicResource Split}" FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                                                                                    </StackPanel>
-                                                                                </MenuItem.Header>
-                                                                            </MenuItem>
-                                                                        </StackPanel>
-                                                                    </Border>
-                                                                </Popup>
-                                                            </Button.Resources>
-                                                        </Button>
+                                                                ToolTip="{DynamicResource MoreTip}" AutomationProperties.Name="{DynamicResource MoreTip}"/>
 
                                                         <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" Click="RemoveItem_Click" Height="20"
                                                                 ToolTip="{DynamicResource Remove}" AutomationProperties.Name="{DynamicResource Remove}"/>
@@ -376,7 +327,7 @@
                                                 <CheckBox x:Name="LockRatio" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" IsChecked="True" Content="{DynamicResource LockRatio}" ToolTip="{DynamicResource LockRatioTip}" Margin="0,0,0,3"/>
 
                                                 <TextBlock Grid.Row="3" Text="{DynamicResource QtyTip}" Style="{StaticResource Label}" Margin="0,0,12,3" VerticalAlignment="Center"/>
-                                                <TextBox x:Name="SelCopiesBox" Grid.Row="3" Grid.Column="1" Style="{StaticResource Num}" TextChanged="SelCopies_Changed" ToolTip="{DynamicResource QtyTip}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="SelCopiesBox" Grid.Row="3" Grid.Column="1" Style="{StaticResource Num}" TextChanged="SelCopies_Changed" LostKeyboardFocus="Copies_Done" ToolTip="{DynamicResource QtyTip}" Margin="0,0,0,3"/>
                                                 <TextBlock Grid.Row="3" Grid.Column="2" Text="pcs" Style="{StaticResource Small}" Margin="6,0,0,3" VerticalAlignment="Center"/>
 
                                                 <TextBlock Grid.Row="4" Text="{DynamicResource SelRot}" Style="{StaticResource Label}" Margin="0,0,12,3" VerticalAlignment="Center"/>

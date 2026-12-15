@@ -241,7 +241,9 @@ Tahap sekarang: prototipe, lalu cek kualitas, lalu uji oleh operator. Status sia
   - Garis sendiri ikut setiap kali desain dimuat ulang: Susun otomatis, ubah ukuran (juga baris baru hasil pisah desain), Edit garis potong, dan Rapikan gambar. Bagian Pengaturan di Print Ticket memakai panel; desain bergaris sendiri menulis offsetnya di baris desain.
   - Tombol mata menyembunyikan satu desain: desain dan jumlahnya tetap di daftar, tetapi tidak disusun, tidak diexport, dan dilewati Penuhi lembar. Lembar langsung disusun ulang saat desain disembunyikan atau dimunculkan lagi. Ikon mata terbuka berarti tampil, mata dicoret berarti tersembunyi.
   - Tombol naik/turun di samping jumlah mengubah pcs sebanyak 1, seperti mengetik di kotaknya: berlaku saat Susun otomatis, paling kecil 1. Desain 0 pcs (semua stikernya dihapus) tidak naik saat tombol turun diklik.
-  - Tombol Tambah file di bawah daftar desain dan tombol + di judul panel Desain membuka dialog yang sama dengan Ctrl+O.
+  - Tombol + di judul panel Desain membuka dialog yang sama dengan Ctrl+O.
+- **Impor ulang file export** (temuan leader): PDF dan SVG hasil Printech yang dimasukkan lagi hanya membawa artwork; garis kiss/die, cross, dan tanda registrasinya dibuang. PDF ditandai saat export, jadi PDF dari versi sebelumnya perlu diexport ulang.
+- **Jadikan grup** (permintaan Yansen 2026-12-07): isi satu lembar dikunci jadi satu desain seukuran lembar, lalu disusun berulang di kertas lebih besar. Export memakai artwork dan garis stiker di dalamnya, ditambah garis die di tepi lembar kecil. Jumlah stiker, persen bahan, dan garis cross dihitung dari stiker di dalam grup; saat cross aktif, tepi lembar kecil tidak bergaris. Grup tidak bisa diedit atau diubah ukurannya, dan tidak ikut berubah bila desain asal diubah. Lembar dengan stiker merah ditolak (tinjauan 2026-12-15).
 - **Ditunda sampai ada kebutuhan nyata:** hapus latar foto dengan AI dan memperbesar gambar pecah. Untuk gambar pecah, cara tercepat tetap meminta file asli ke customer; angka dpi merah memberi tahu kapan perlu.
 - **Tidak dibangun:** sembunyikan salinan lembar yang sama (hide copy; berbeda dengan tombol mata di daftar desain, F43), simpan proyek, dan mode nametag/kartu. Tanda registrasi buatan aplikasi awalnya tidak dibangun, lalu ditambahkan 2026-10-26 (F28).
 
@@ -279,6 +281,7 @@ Tahap sekarang: prototipe, lalu cek kualitas, lalu uji oleh operator. Status sia
 - Selama Alt + seret, stiker asal ikut bergerak di layar bersama kursor, dan baru tampil lagi di tempatnya saat dilepas. Hasilnya tetap benar: stiker asal tidak pindah, dan salinannya di titik lepas.
 - Stiker yang diseret masuk ke posisi kosong terdekat pada kotak bantu 1 mm, juga di mode Rapi: tidak diluruskan ke baris atau kolomnya. Pada zoom kecil posisi lepas bisa meleset sekitar 1 mm, karena 1 piksel layar pada zoom 19% sudah ±1,1 mm.
 - Belum ada gulir otomatis saat stiker dibawa ke tepi tampilan.
+- Garis pada file export yang dimasukkan lagi tidak bisa dibuang dari JPG preview (sudah menjadi piksel), atau dari PDF/SVG yang sudah disimpan ulang program lain.
 - Warna di layar hanya pratinjau. Akurasi warna dijaga di file export.
 - Foto bertanda orientasi disimpan sebagai PNG setelah ditegakkan, jadi PDF-nya lebih besar daripada JPG aslinya.
 - SVG yang file aslinya sudah berubah atau hilang diperbesar dari gambar terakhir, jadi bisa kurang tajam. Angka dpi tetap memberi tahu kapan perlu.
@@ -441,10 +444,25 @@ Dicek dengan tangan saat sempat; cukup bagian yang berubah. Skrip yang memakai m
 
 - Tombol mata di baris desain: mata terbuka berarti tampil. Klik: baris redup, ikonnya menjadi mata dicoret, dan stiker desain itu hilang dari lembar yang disusun ulang. Penuhi lembar dan export tidak memakainya. Klik lagi: stikernya kembali. Ctrl+Z mengembalikan.
 - Tombol ▲/▼ di samping pcs: jumlah naik atau turun 1, paling kecil 1, dan desain 0 pcs tidak naik saat ▼ diklik. Lembar baru berubah saat Susun otomatis. Tombolnya kecil: apakah mudah diklik?
-- Tombol Tambah file di bawah daftar desain dan tombol + di judul panel Desain: dialog Tambah file terbuka, dan panel tidak terlipat.
+- Tombol + di judul panel Desain: dialog Tambah file terbuka, dan panel tidak terlipat.
 - Menu Lainnya atau klik kanan stiker, Opsi garis potong…: lepas centang Ikuti panel, ubah kiss atau die, lalu Simpan: lembar disusun ulang, baris desain menulis "potong sendiri", dan desain lain tetap mengikuti panel. Ketik abc di salah satu kotak: muncul pesan dan kursor pindah ke kotak itu. Offset die tidak lebih besar dari kiss: muncul pesan.
 - Desain bergaris potong sendiri, lalu Edit garis potong atau Rapikan gambar: garisnya tetap memakai offset sendiri. Ketik lebar baru di daftar desain lalu langsung buka Opsi garis potong dan Simpan: lebar baru dipakai dan proporsinya tetap.
 - Print Ticket dengan satu desain bergaris potong sendiri: bagian Pengaturan menulis angka panel, dan baris desain itu menulis offset sendiri.
+
+**Jadikan grup (2026-12-15; logikanya sudah dibuktikan self-check, belum dicoba dengan tangan):**
+
+- Susun beberapa stiker di A5, klik kanan area kosong, Jadikan grup, ganti kertas ke A3+, isi 4 pcs, Susun otomatis: 4 grup di 1 lembar. Jumlah stiker di status, judul lembar, dan Print Ticket = 4 × isi grup.
+- Pilih Cross: garis cross mengelilingi tiap stiker di dalam grup.
+- Lembar dengan stiker merah, Jadikan grup: muncul pesan dan lembar tidak berubah.
+
+**Perbaikan 2026-12-15 (logikanya sudah dibuktikan self-check kecuali dua butir terakhir; belum dicoba dengan tangan):**
+
+- Export PDF dan SVG (kiss, die, tanda registrasi; ulangi dengan Cross), lalu tambahkan file itu ke Printech: hanya artwork, tanpa bekas garis.
+- Pilih dua stiker beda ukuran, ketik lebar di panel Pilihan, pindah kotak: keduanya selebar itu.
+- Ketik pcs di daftar atau panel Pilihan, klik di luar kotak, Ctrl+Z: pcs kembali; Ctrl+Y mengembalikannya.
+- Satuan inci, stiker bergaris potong sendiri: klik kotak offset di panel Pilihan lalu pindah tanpa mengubah angka: lembar tidak disusun ulang.
+- Tombol ⋮ dan klik kanan stiker: isi aksinya sama, ikon tampil, item yang mati punya tooltip alasan (juga untuk grup).
+- Halaman sambutan: tarik file yang tidak didukung (mis. .txt): kursor dilarang, tanpa pesan error.
 
 **Tampilan:**
 

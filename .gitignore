@@ -5,6 +5,7 @@ obj/
 # keluaran self-check (dibuat ulang oleh --selfcheck)
 samples/export.pdf
 samples/export-manual.pdf
+samples/export-grup-a3.pdf
 samples/export-render-*.png
 samples/layout-*.png
 samples/selfcheck.txt

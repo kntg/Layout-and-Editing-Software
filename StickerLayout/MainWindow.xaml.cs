@@ -106,7 +106,7 @@ public partial class MainWindow : Window
             canvases.Add(c);
             var head = new DockPanel { Margin = new Thickness(1, 0, 1, 7) };
             double su = Yield.Use(ps, w, h, MarginMm);
-            var pct = new TextBlock { Text = ps.Count == 0 ? "" : $"{Lang.T("SheetYield", ps.Count, paper)} · {Yield.Shown(su):P0}", Foreground = UseBrush(su, Yield.Regular(ps)), VerticalAlignment = VerticalAlignment.Center };
+            var pct = new TextBlock { Text = ps.Count == 0 ? "" : $"{Lang.T("SheetYield", Nest.Stickers(ps).Count(), paper)} · {Yield.Shown(su):P0}", Foreground = UseBrush(su, Yield.Regular(ps)), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(pct, Dock.Right);
             head.Children.Add(pct);
             var title = new TextBlock { Text = Lang.T("SheetN", i + 1), Foreground = Dim, VerticalAlignment = VerticalAlignment.Center };
@@ -132,9 +132,8 @@ public partial class MainWindow : Window
         TabText.Text = $"{paper}   {F(w)} × {F(CH)} {Units.Name}";
 
         // Bahan terpakai terhadap area yang bisa diisi (kertas dikurangi margin), target reguler/irregular dari bentuk.
-        var all = sheets.SelectMany(x => x).ToList();
-        double fill = sheets.Select((_, i) => Yield.Fillable(sheetW, sheetH[i], MarginMm)).Sum(), use = fill > 0 ? all.Sum(p => p.S.AreaMm2) / fill : 0;
-        bool regular = Yield.Regular(all);
+        double use = Yield.Use(sheets, sheetW, sheetH, MarginMm);
+        bool regular = Yield.Regular(sheets.SelectMany(x => x));
         var target = Yield.Target(regular);
         UseBar.Width = 84 * Math.Clamp(use, 0, 1);
         UseBar.Background = UseBrush(use, regular);
@@ -224,7 +223,7 @@ public partial class MainWindow : Window
         }
     }
 
-    string Summary() => Lang.T("Summary", sheets.Sum(x => x.Count), sheets.Count);
+    string Summary() => Lang.T("Summary", Nest.Stickers(sheets.SelectMany(x => x)).Count(), sheets.Count);
 
     void CheckSheet(int i) => Nest.Check(sheets[i], sheetW, sheetH[i], MarginMm, HasRegMarks, GapMm);
     void CheckAll() { for (int i = 0; i < sheets.Count; i++) CheckSheet(i); }
@@ -416,12 +415,6 @@ public partial class MainWindow : Window
         Commit();
     }
 
-    // Rapikan gambar (pengganti langkah Photoshop). Hanya desain yang ditempel sebagai gambar.
-    void CleanItem_Click(object s, RoutedEventArgs e)
-    {
-        if ((s as FrameworkElement)?.DataContext is Sticker st) Clean(st);
-    }
-
     void ResetItem_Click(object s, RoutedEventArgs e)
     {
         if ((s as FrameworkElement)?.DataContext is Sticker st)
@@ -444,13 +437,7 @@ public partial class MainWindow : Window
         if (!it.CanClean) { Redraw(Lang.T("CleanVector")); return; }
         if (!CutsValid()) return;
         var w = new CleanupWindow(Loader.PartImage(it), it.Name) { Owner = this };
-
-        var workArea = SystemParameters.WorkArea;
-        w.MaxWidth = workArea.Width - 40;
-        w.MaxHeight = workArea.Height - 40;
-        if (w.Width > w.MaxWidth) w.Width = w.MaxWidth;
-        if (w.Height > w.MaxHeight) w.Height = w.MaxHeight;
-        w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        FitWorkArea(w);
 
         bool ok = w.ShowDialog() == true && w.Result != null;
         var result = w.Result;
@@ -469,6 +456,17 @@ public partial class MainWindow : Window
         Redraw(Lang.T("Cleaned", it.Name));
     }
 
+    // Jendela Rapikan dan editor garis tidak lebih besar dari area kerja layar.
+    static void FitWorkArea(Window w)
+    {
+        var workArea = SystemParameters.WorkArea;
+        w.MaxWidth = workArea.Width - 40;
+        w.MaxHeight = workArea.Height - 40;
+        if (w.Width > w.MaxWidth) w.Width = w.MaxWidth;
+        if (w.Height > w.MaxHeight) w.Height = w.MaxHeight;
+        w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+    }
+
     // Editor garis potong: bentuk preset, node lurus/kurva yang bisa digeser, ditambah, dihapus. Berlaku untuk semua salinan desain.
     // Editor garis potong untuk satu desain: dari menu Lainnya, panel Pilihan, dan menu klik kanan.
     void CutItem(Sticker it)
@@ -484,13 +482,7 @@ public partial class MainWindow : Window
             // Garis otomatis pada pengaturan sekarang: dasar garis baru, bentuk preset, slider Simplify, dan Reset otomatis.
             var auto = Loader.Load(it.Source, it.Page, it.WidthMm, cuts.Kiss, cuts.Die, edited: it.Frozen, loadedPdf: it.Pdf, stretchY: it.StretchY, pack: it.Pack, part: it.Part);
             w = new CutEditWindow(auto, Curves.Scale(it.ManualKiss, k), Curves.Scale(it.ManualDie, k), it.Shape, it.Name, it.Border, it.DieShape, it.Smart?.Scale(k, k)) { Owner = this };
-
-            var workArea = SystemParameters.WorkArea;
-            w.MaxWidth = workArea.Width - 40;
-            w.MaxHeight = workArea.Height - 40;
-            if (w.Width > w.MaxWidth) w.Width = w.MaxWidth;
-            if (w.Height > w.MaxHeight) w.Height = w.MaxHeight;
-            w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            FitWorkArea(w);
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, App.Brand); return; }
         finally { Mouse.OverrideCursor = null; }
@@ -709,6 +701,7 @@ public partial class MainWindow : Window
     {
         var ps = sheets[i];
         if (ps.Count == 0) return;
+        if (ps.Any(p => p.Bad)) { Redraw(Lang.T("GroupBad")); return; } // di dalam grup, tanda merah tidak diperiksa lagi
         var g = Loader.GroupOf(ps, sheetW, sheetH[i], Lang.T("GroupName", PaperBox.SelectedItem as string ?? "Custom", i + 1));
         foreach (var d in ps.Select(p => p.S).Distinct().ToList()) d.Copies = Math.Max(0, d.Copies - ps.Count(p => p.S == d));
         items.Add(g);
@@ -814,7 +807,7 @@ public partial class MainWindow : Window
         CommitTyping();
         if (sheets.Count == 0) { MessageBox.Show(Lang.T("NestFirst"), App.Brand); return; }
         if (!NumbersValid()) return;
-        var w = new ExportWindow([.. sheets.Select(sh => sh.Count)], start) { Owner = this };
+        var w = new ExportWindow([.. sheets.Select(sh => Nest.Stickers(sh).Count())], start) { Owner = this };
         if (w.ShowDialog() != true) return;
         if (w.Kind == ExportKind.Ticket) { SaveTicket(); return; }
         var chosen = w.Sheets;
@@ -920,7 +913,7 @@ public partial class MainWindow : Window
     }
 
     // ---- File: drag & drop ----
-    static string[] Dropped(DragEventArgs e) =>
+    internal static string[] Dropped(DragEventArgs e) => // juga dipakai area drop halaman depan
         e.Data.GetData(DataFormats.FileDrop) is string[] f ? f.Where(x => Exts.Contains(Path.GetExtension(x).ToLowerInvariant())).ToArray() : [];
 
     public void Window_DragOver(object s, DragEventArgs e)
@@ -1562,57 +1555,13 @@ public partial class MainWindow : Window
         AllowDrop = !home;
     }
 
+    // Tombol ⋮ di baris desain: isinya sama dengan bagian atas menu klik kanan stiker (DesignItems).
     void MoreItem_Click(object s, RoutedEventArgs e)
     {
-        if (s is not Button btn) return;
-        if (btn.Resources["MorePopup"] is not Popup popup) return;
-        popup.PlacementTarget = btn;
-        popup.Placement = PlacementMode.Right;
-        if (popup.Child is FrameworkElement child)
-        {
-            child.DataContext = btn.DataContext;
-            if (child is Border border && border.Child is StackPanel stack)
-            {
-                foreach (var item in stack.Children.OfType<MenuItem>())
-                {
-                    item.DataContext = btn.DataContext;
-                    // Vektor (PDF/AI/CDR) tidak dirapikan: menunya mati dan tooltipnya menjelaskan alasannya.
-                    if ((string)item.Tag == "Clean" && btn.DataContext is Sticker st)
-                    {
-                        item.IsEnabled = st.CanClean;
-                        item.ToolTip = Lang.T(st.CanClean ? "CleanTip" : "CleanVector");
-                    }
-                    // Pisah jadi item hanya untuk desain gambar; vektor dimatikan dengan alasannya.
-                    if ((string)item.Tag == "Split" && btn.DataContext is Sticker sp)
-                    {
-                        item.IsEnabled = Loader.CanSplit(sp);
-                        item.ToolTip = Lang.T(Loader.CanSplit(sp) ? "SplitTip" : "SplitVector");
-                    }
-                    // HAPUS dulu event listener yang mungkin menumpuk dari klik sebelumnya
-                    item.Click -= MenuAction_Click;
-                    // Pasang event listener yang baru
-                    item.Click += MenuAction_Click;
-                }
-            }
-        }
-        popup.IsOpen = true;
-    }
-
-    // Fungsi handler yang bersih (tanpa perlu mencari Parent/Popup)
-    void MenuAction_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem item) return;
-        if (item.DataContext is not Sticker st) return;
-        // Tutup menu dulu: Rapikan dan editor garis membuka jendela dialog, dan menu tidak boleh tertinggal di atasnya.
-        if (item.Parent is StackPanel { Parent: Border { Parent: Popup popup } }) popup.IsOpen = false;
-        string action = item.Tag?.ToString() ?? "";
-        if (action == "Clean")
-        {
-            Clean(st); // Panggil fungsi Clean asli
-        }
-        else if (action == "Cut") CutItem(st);
-        else if (action == "CutOpt") CutOptItem(st);
-        else if (action == "Split") SplitItem(st);
+        if (s is not Button { DataContext: Sticker st } btn) return;
+        var m = new ContextMenu { PlacementTarget = btn, Placement = PlacementMode.Right };
+        DesignItems(m, st);
+        m.IsOpen = true;
     }
 
     void StepCopies_Click(object s, RoutedEventArgs e)
@@ -1829,35 +1778,46 @@ public partial class MainWindow : Window
     ContextMenu SheetMenu(bool onSticker)
     {
         var m = new ContextMenu();
-        void Add(string key, string keys, Action act, bool on = true)
-        {
-            var item = new MenuItem { Header = Lang.T(key), InputGestureText = keys, IsEnabled = on };
-            item.Click += (_, _) => { m.IsOpen = false; act(); }; // tutup dulu: editor dan Rapikan membuka jendela dialog
-            m.Items.Add(item);
-        }
         if (onSticker && sel?.S is Sticker st)
         {
-            Add("CutEdit", "", () => CutItem(st), st.Group == null);
-            Add("CutOpt", "", () => CutOptItem(st), st.Group == null);
-            Add("Clean", "", () => Clean(st), st.CanClean);
-            Add("Split", "", () => SplitItem(st), st.Group == null && Loader.CanSplit(st));
+            DesignItems(m, st);
             m.Items.Add(new Separator());
-            Add("RotSel", "R", RotateSel);
-            Add("DupSel", "Ctrl+D", DuplicateSel);
-            Add("CopySel", "Ctrl+C", CopySel);
-            Add("DelSel", "Del", DeleteSel);
+            AddItem(m, "RotSel", RotateSel, keys: "R");
+            AddItem(m, "DupSel", DuplicateSel, keys: "Ctrl+D");
+            AddItem(m, "CopySel", CopySel, keys: "Ctrl+C");
+            AddItem(m, "DelSel", DeleteSel, keys: "Del");
         }
         else
         {
-            Add("PasteSel", "Ctrl+V", Paste, clipSheet >= 0);
-            Add("DupThisSheet", "", () => DuplicateSheet(selSheet), sheets[selSheet].Count > 0);
-            Add("GroupSheet", "", () => GroupSheet(selSheet), sheets[selSheet].Count > 0);
+            AddItem(m, "PasteSel", Paste, clipSheet >= 0, "Ctrl+V");
+            AddItem(m, "DupThisSheet", () => DuplicateSheet(selSheet), sheets[selSheet].Count > 0);
+            AddItem(m, "GroupSheet", () => GroupSheet(selSheet), sheets[selSheet].Count > 0);
             m.Items.Add(new Separator());
-            Add("Compact", "", () => Compact_Click(this, new RoutedEventArgs()));
-            Add("Nest", "Ctrl+L", Arrange);
-            Add("Fit", "Ctrl+0", Fit);
+            AddItem(m, "Compact", () => Compact_Click(this, new RoutedEventArgs()));
+            AddItem(m, "Nest", Arrange, keys: "Ctrl+L");
+            AddItem(m, "Fit", Fit, keys: "Ctrl+0");
         }
         return m;
+    }
+
+    // Aksi untuk satu desain: dipakai tombol ⋮ dan klik kanan stiker, supaya keduanya tidak berbeda (tinjauan 2026-12-15).
+    void DesignItems(ContextMenu m, Sticker st)
+    {
+        bool plain = st.Group == null, split = plain && Loader.CanSplit(st); // grup tidak bisa diedit
+        string? locked = plain ? null : "GroupLocked";
+        AddItem(m, "CutEdit", () => CutItem(st), plain, tip: locked, glyph: "\xE70F");
+        AddItem(m, "CutOpt", () => CutOptItem(st), plain, tip: locked, glyph: "\xE713");
+        AddItem(m, "Clean", () => Clean(st), st.CanClean, tip: locked ?? (st.CanClean ? "CleanTip" : "CleanVector"), glyph: "\xE75C");
+        AddItem(m, "Split", () => SplitItem(st), split, tip: locked ?? (split ? "SplitTip" : "SplitVector"), glyph: "\xE8B9");
+    }
+
+    void AddItem(ContextMenu m, string key, Action act, bool on = true, string keys = "", string? tip = null, string? glyph = null)
+    {
+        var item = new MenuItem { Header = Lang.T(key), InputGestureText = keys, IsEnabled = on };
+        if (glyph != null) item.Icon = new TextBlock { Text = glyph, FontFamily = (FontFamily)FindResource("Icons"), FontSize = 13 };
+        if (tip != null) { item.ToolTip = Lang.T(tip); ToolTipService.SetShowOnDisabled(item, true); } // alasan menu mati tetap terbaca
+        item.Click += (_, _) => { m.IsOpen = false; act(); }; // tutup dulu: editor dan Rapikan membuka jendela dialog
+        m.Items.Add(item);
     }
 
     void CleanSel_Click(object s, RoutedEventArgs e)
@@ -1913,9 +1873,11 @@ public partial class MainWindow : Window
         }
     }
 
-     void ListCopies_LostFocus(object s, RoutedEventArgs e)
+    // Kotak pcs di daftar dan di panel Pilihan: angka ketikan jadi satu langkah Urungkan saat kotaknya ditinggalkan, seperti tombol ▲▼.
+    void Copies_Done(object s, RoutedEventArgs e)
     {
-        if (sel != null) Redraw(); 
+        if (sel != null) Redraw();
+        Commit();
     }
 
     void SelBox_Typed(object s, TextChangedEventArgs e) { if (!syncingSel) typedBox = (TextBox)s; }
@@ -1991,9 +1953,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        var kiss = new Cut(OwnKissOn.IsChecked == true, ParseD(OwnKissOff.Text), ParseD(OwnKissSm.Text));
-        var die  = new Cut(OwnDieOn.IsChecked  == true, ParseD(OwnDieOff.Text),  ParseD(OwnDieSm.Text));
-        if (kiss == st.LoadedKiss && die == st.LoadedDie) return; // fokus pindah tanpa perubahan: jangan muat ulang dan susun ulang lembar
+        // Kotak menampilkan angka yang dibulatkan (mis. inci). Teks yang tidak diubah tetap memakai nilai aslinya.
+        var now = CutsOf(st);
+        double Val(TextBox b, double v) => b.Text == F(v) ? v : ParseD(b.Text);
+        var kiss = new Cut(OwnKissOn.IsChecked == true, Val(OwnKissOff, now.Kiss.Off), Val(OwnKissSm, now.Kiss.Smooth));
+        var die  = new Cut(OwnDieOn.IsChecked  == true, Val(OwnDieOff, now.Die.Off),   Val(OwnDieSm, now.Die.Smooth));
+        // Fokus pindah tanpa perubahan: jangan muat ulang dan susun ulang lembar. "Ikuti panel" yang baru dilepas tetap jadi garis sendiri.
+        if (st.OwnCut && kiss == st.LoadedKiss && die == st.LoadedDie) return;
 
         // Gunakan st yang sudah divalidasi di atas
         if (Cut.Error(kiss, die, st.Pack) is { } err)

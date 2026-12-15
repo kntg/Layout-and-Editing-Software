@@ -246,7 +246,51 @@ public static partial class Loader
         Directory.CreateDirectory(App.Temp);
         var copy = Path.Combine(App.Temp, Guid.NewGuid() + Path.GetExtension(path));
         File.Copy(path, copy);
+        StripLines(copy);
         snaps[path] = (copy, v);
+        return copy;
+    }
+
+    // PDF hasil export Printech yang dimasukkan lagi (temuan leader): garis potong, cross, dan tanda registrasi (stream bertanda
+    // Export.LinesKey) dibuang dari salinannya, supaya tidak menjadi bagian gambar. File lain tidak ditulis ulang.
+    static void StripLines(string pdf)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(pdf);
+            if (bytes.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(Export.LinesKey)) < 0) return; // bukan hasil export Printech
+            using var ms = new MemoryStream(bytes);
+            using var doc = PdfReader.Open(ms, PdfDocumentOpenMode.Modify);
+            bool found = false;
+            foreach (var page in doc.Pages)
+            {
+                var streams = page.Contents.Elements;
+                for (int i = streams.Count - 1; i >= 0; i--)
+                    if (streams[i] is PdfSharp.Pdf.Advanced.PdfReference { Value: PdfSharp.Pdf.PdfDictionary d } && d.Elements.GetBoolean(Export.LinesKey))
+                    {
+                        streams.RemoveAt(i);
+                        found = true;
+                    }
+            }
+            if (!found) return;
+            File.SetAttributes(pdf, FileAttributes.Normal); // salinan file read-only ikut read-only
+            doc.Save(pdf);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { } // tidak terbaca PDFsharp (mis. terenkripsi): dimuat apa adanya
+    }
+
+    // SVG hasil export Printech: layer garis dibuang sebelum dirender, seperti StripLines. Dikenali dari layer artwork buatan ExportSvg.
+    static string ArtOnly(string svg)
+    {
+        if (!File.ReadAllText(svg).Contains("<g id=\"artwork\" inkscape:label=\"Artwork\"")) return svg;
+        XNamespace ink = "http://www.inkscape.org/namespaces/inkscape";
+        var x = XDocument.Load(svg);
+        x.Root!.Elements()
+            .Where(e => (string?)e.Attribute("id") is "kiss-cut" or "die-cut" or "cross" || (string?)e.Attribute(ink + "label") == "Registration Marks")
+            .Remove();
+        var copy = Path.Combine(App.Temp, Guid.NewGuid() + ".svg");
+        Directory.CreateDirectory(App.Temp);
+        x.Save(copy);
         return copy;
     }
 
@@ -350,7 +394,7 @@ public static partial class Loader
             var svg = ext == ".svg" ? path : Libcdr.ToSvg(path)?.ElementAtOrDefault(page) ?? throw new InvalidDataException(Lang.T("BadCdr"));
             s.SvgStamp = Stamp(path);
             // File rusak: pesan untuk operator (D9), pesan teknis tetap di InnerException.
-            try { full = RenderSvg(svg, widthMm * Math.Max(1, stretchY), out nat); } // tinggi diregangkan: digambar lebih rapat supaya tetap tajam
+            try { full = RenderSvg(ext == ".svg" ? ArtOnly(svg) : svg, widthMm * Math.Max(1, stretchY), out nat); } // tinggi diregangkan: digambar lebih rapat supaya tetap tajam
             catch (Exception ex) when (ex is not OutOfMemoryException) { throw new InvalidDataException(Lang.T(ext == ".cdr" ? "BadCdr" : "BadSvg"), ex); }
             s.Raster = Png(full);
             media = new Rect(0, 0, full.PixelWidth, full.PixelHeight);
@@ -1147,7 +1191,14 @@ public static class Yield
     public static double Use(IEnumerable<Placed> ps, double w, double h, double margin)
     {
         double f = Fillable(w, h, margin);
-        return f > 0 ? ps.Sum(p => p.S.AreaMm2) / f : 0;
+        return f > 0 ? Nest.Stickers(ps).Sum(p => p.S.AreaMm2) / f : 0;
+    }
+
+    // Bahan terpakai di semua lembar: dipakai layar dan Print Ticket, supaya angkanya selalu sama.
+    public static double Use(IList<List<Placed>> sheets, double w, IList<double> h, double margin)
+    {
+        double f = sheets.Select((_, i) => Fillable(w, h[i], margin)).Sum();
+        return f > 0 ? Nest.Stickers(sheets.SelectMany(x => x)).Sum(p => p.S.AreaMm2) / f : 0;
     }
 
     // Luas stiker melebihi area hanya bila stiker bertumpuk (misalnya setelah ukurannya diubah), jadi angka untuk operator dibatasi 100%. Warnanya lihat Level.
@@ -1157,7 +1208,7 @@ public static class Yield
     public static bool Regular(IEnumerable<Placed> ps)
     {
         double a = 0, f = 0;
-        foreach (var p in ps) { a += p.S.AreaMm2; f += p.S.AreaMm2 * p.S.Fill; }
+        foreach (var p in Nest.Stickers(ps)) { a += p.S.AreaMm2; f += p.S.AreaMm2 * p.S.Fill; }
         return a == 0 || f / a >= 0.75;
     }
 
@@ -1806,6 +1857,9 @@ public static class Nest
         }
     }
 
+    // Stiker asli di lembar: grup diganti isinya. Dipakai garis cross, persen bahan, dan hitungan stiker.
+    public static IEnumerable<Placed> Stickers(IEnumerable<Placed> ps) => Flat(ps).Where(p => p.S.Group == null);
+
     // Satu stiker di lembar (Tag = Placed). Grup: stiker di dalamnya digambar dengan artwork dan garisnya sendiri; klik tetap mengenai grupnya.
     static Canvas Piece(Placed p, IReadOnlyCollection<Placed>? sels)
     {
@@ -1868,7 +1922,7 @@ public static class Cross
     // Garis (mm lembar) dari kotak garis potong terluar tiap stiker.
     public static List<(Point A, Point B)> Lines(IEnumerable<Placed> ps)
     {
-        var rs = On ? ps.Select(p => Nest.Xf(p).TransformBounds(p.S.Outer.Bounds)).ToList() : [];
+        var rs = On ? Nest.Stickers(ps).Select(p => Nest.Xf(p).TransformBounds(p.S.Outer.Bounds)).ToList() : [];
         return [.. Axis([.. rs.Select(r => (r.Left, r.Right, r.Top, r.Bottom))]).Select(l => (new Point(l.C, l.A), new Point(l.C, l.B))),
                 .. Axis([.. rs.Select(r => (r.Top, r.Bottom, r.Left, r.Right))]).Select(l => (new Point(l.A, l.C), new Point(l.B, l.C)))];
     }
