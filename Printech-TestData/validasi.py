@@ -858,42 +858,6 @@ verdict("X4", not x4 and agree[1] >= 0.95 * agree[0], f"{files_n} preview JPG un
         f"JPEG, sisi panjang 2000 px, proporsi = ukuran lembar; isi di posisi stiker sama dengan PDF pada {agree[1]}/{agree[0]} stiker"
         + "".join(f"; {t}" for t in x4[:10]))
 
-# X5 Print Ticket
-x5, tickets = [], 0
-for sc in (s for s in SCN if s["name"].startswith("B-")):
-    tickets += 1
-    doc = fitz.open(RUN / sc["ticket"])
-    pg = doc[0]
-    text = pg.get_text()
-    ds = {d["id"]: d for d in sc["designs"]}
-    if len(doc) != 1 or abs(pg.rect.width * PT - 210) > 0.5 or abs(pg.rect.height * PT - 297) > 0.5:
-        x5.append(f"{sc['name']}: {len(doc)} halaman {f2(pg.rect.width * PT)} x {f2(pg.rect.height * PT)} mm")
-    rows = S[sc["name"]]["use"]
-    fills = [(sc["cw"] - 2 * sc["margin"]) * (sh["h"] - 2 * sc["margin"]) for sh in sc["sheets"]]
-    use = sum(r[2] * fa for r, fa in zip(rows, fills)) / sum(fills)
-
-    def num(pat):
-        m = re.search(pat, text)
-        return int(m.group(1)) if m else None
-    checks = [("total lembar", num(r"Total lembar: (\d+)"), len(sc["sheets"]), 0),
-              ("total stiker", num(r"Total stiker: (\d+) pcs"), sum(len(sh["placements"]) for sh in sc["sheets"]), 0),
-              ("efisiensi bahan %", num(r"Efisiensi bahan: (\d+)\s*%"), round(use * 100), 1)]
-    for i, (sh, r) in enumerate(zip(sc["sheets"][:10], rows)):
-        m = re.search(rf"Lembar {i + 1}: (\d+) pcs, bahan (\d+)\s*%", text)
-        checks += [(f"lembar {i + 1} pcs", int(m.group(1)) if m else None, len(sh["placements"]), 0),
-                   (f"lembar {i + 1} bahan %", int(m.group(2)) if m else None, round(r[2] * 100), 1)]
-    count = collections.Counter(p["d"] for sh in sc["sheets"] for p in sh["placements"])
-    for did, n in list(count.items())[:20]:
-        m = re.search(re.escape(ds[did]["name"]) + r" — .*? — (\d+) pcs", text)
-        checks.append((f"desain {ds[did]['name']}", int(m.group(1)) if m else None, n, 0))
-    for name, got, want, tol in checks:
-        if got is None or abs(got - want) > tol:
-            x5.append(f"{sc['name']} {name}: tiket {got}, layout {want}")
-    for line in sc["ticketLines"] + ["Kertas: A3+"]:
-        if line not in text:
-            x5.append(f"{sc['name']}: baris '{line}' tidak ada")
-verdict("X5", not x5, f"{tickets} Print Ticket: 1 halaman A4; total lembar, total stiker, efisiensi bahan, rincian per lembar dan per desain, "
-        f"serta pengaturan potong sesuai layout (efisiensi dibanding hitung ulang dari garis, toleransi pembulatan 1 poin)" + "".join(f"; {t}" for t in x5[:12]))
 out()
 
 

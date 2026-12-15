@@ -3,7 +3,7 @@ using System.Windows.Controls;
 
 namespace StickerLayout;
 
-public enum ExportKind { Pdf, Svg, Jpg, Ticket }
+public enum ExportKind { Pdf, Svg, Jpg }
 
 // Dialog Export: hanya memilih. File ditulis oleh MainWindow.RunExport sesudah lokasi simpan dipilih.
 public partial class ExportWindow : Window
@@ -21,12 +21,11 @@ public partial class ExportWindow : Window
             pages.Add(c);
             PageList.Children.Add(c);
         }
-        (start switch { ExportKind.Svg => FmtSvg, ExportKind.Jpg => FmtJpg, ExportKind.Ticket => FmtTicket, _ => FmtPdf }).IsChecked = true;
+        (start switch { ExportKind.Svg => FmtSvg, ExportKind.Jpg => FmtJpg, _ => FmtPdf }).IsChecked = true;
         Update();
     }
 
-    public ExportKind Kind => FmtSvg.IsChecked == true ? ExportKind.Svg : FmtJpg.IsChecked == true ? ExportKind.Jpg
-        : FmtTicket.IsChecked == true ? ExportKind.Ticket : ExportKind.Pdf;
+    public ExportKind Kind => FmtSvg.IsChecked == true ? ExportKind.Svg : FmtJpg.IsChecked == true ? ExportKind.Jpg : ExportKind.Pdf;
     public bool Art => Kind is not (ExportKind.Pdf or ExportKind.Svg) || CutOnly.IsChecked != true;   // false = file cutting
     public bool Cuts => Kind is not (ExportKind.Pdf or ExportKind.Svg) || PrintOnly.IsChecked != true; // false = file print
     public bool RegMarks => Marks.IsChecked == true;
@@ -40,13 +39,12 @@ public partial class ExportWindow : Window
         Update();
     }
 
-    // Isi file hanya untuk PDF dan SVG; Print Ticket selalu meringkas semua lembar, tanpa tanda registrasi.
+    // Isi file hanya untuk PDF dan SVG.
     void Update()
     {
         if (!IsInitialized) return; // Checked dari XAML terpicu sebelum semua kontrol dibuat; konstruktor memanggil Update sesudahnya
         ContentPart.IsEnabled = Kind is ExportKind.Pdf or ExportKind.Svg;
-        SheetPart.IsEnabled = Kind != ExportKind.Ticket;
-        OkBtn.IsEnabled = Kind == ExportKind.Ticket || pages.Any(c => c.IsChecked == true);
+        OkBtn.IsEnabled = pages.Any(c => c.IsChecked == true);
     }
 
     void Ok_Click(object s, RoutedEventArgs e) => DialogResult = true;

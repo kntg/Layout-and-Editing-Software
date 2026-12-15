@@ -22,7 +22,6 @@
                     <RadioButton x:Name="FmtPdf" GroupName="Fmt" Style="{StaticResource Choice}" Content="PDF" IsChecked="True" Checked="Changed" ToolTip="{DynamicResource ExportPdfTip}"/>
                     <RadioButton x:Name="FmtSvg" GroupName="Fmt" Style="{StaticResource Choice}" Content="SVG" Checked="Changed" ToolTip="{DynamicResource ExportSvgTip}"/>
                     <RadioButton x:Name="FmtJpg" GroupName="Fmt" Style="{StaticResource Choice}" Content="{DynamicResource ExportJpg}" Checked="Changed" ToolTip="{DynamicResource ExportJpgTip}"/>
-                    <RadioButton x:Name="FmtTicket" GroupName="Fmt" Style="{StaticResource Choice}" Content="{DynamicResource ExportTicket}" Checked="Changed" ToolTip="{DynamicResource ExportTicketTip}"/>
                 </StackPanel>
             </Border>
 
@@ -37,7 +36,7 @@
                 </Border>
             </StackPanel>
 
-            <StackPanel x:Name="SheetPart">
+            <StackPanel>
                 <TextBlock Text="{DynamicResource ExportPages}" Style="{StaticResource Label}"/>
                 <CheckBox x:Name="AllPages" Content="{DynamicResource ExportAll}" IsChecked="True" Margin="0,6,0,0" Click="All_Click"/>
                 <WrapPanel x:Name="PageList" Margin="18,4,0,14"/>

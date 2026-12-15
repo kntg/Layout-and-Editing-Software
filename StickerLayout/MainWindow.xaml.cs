@@ -578,7 +578,7 @@ public partial class MainWindow : Window
     // ke Windows saat itu juga. 19 desain uji: 395 -> 70 MB, ±40 ms (D4).
     static void FreeMemory() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(2, GCCollectionMode.Aggressive, true, true); }
 
-    // Penuhi lembar: jumlah per desain ikut hasil, supaya daftar desain, Print Ticket, dan susun ulang memakai angka yang sama.
+    // Penuhi lembar: jumlah per desain ikut hasil, supaya daftar desain dan susun ulang memakai angka yang sama.
     // Ada stiker terpilih: hanya desain stiker itu yang ditambah (daftar tugas leader, keputusan user 2026-11-08); tanpa pilihan, semua desain bergiliran.
     void Compact_Click(object s, RoutedEventArgs e)
     {
@@ -751,32 +751,6 @@ public partial class MainWindow : Window
     }
     void Rotate_Click(object s, RoutedEventArgs e) => RotateSel();
 
-    // Bagian Pengaturan di Print Ticket: pengaturan yang dipakai untuk layout ini, dari stiker yang mengikuti panel Garis potong. Desain dengan garis
-    // potong sendiri ditulis di baris desainnya (Export.TicketLines). null = belum ada stiker di lembar.
-    // Grup tidak punya pengaturan sendiri, jadi dibaca dari stiker di dalamnya.
-    List<string>? TicketSettings()
-    {
-        if (Nest.Flat(sheets.SelectMany(sh => sh)).Where(p => p.S.Group == null).OrderBy(p => p.S.OwnCut).FirstOrDefault()?.S is not { } st) return null;
-        var lines = new List<string>();
-        if (st.LoadedKiss.On) lines.Add(Lang.T("TicketCut", Lang.T("Kiss"), st.LoadedKiss.Off, st.LoadedKiss.Smooth));
-        if (st.LoadedDie.On) lines.Add(Lang.T("TicketCut", Lang.T("Die"), st.LoadedDie.Off, st.LoadedDie.Smooth));
-        lines.Add(Lang.T("TicketGap", GapMm, st.LoadedBleed));
-        return lines;
-    }
-
-    // Print Ticket: ringkasan 1 halaman A4 (lembar, pcs, efisiensi bahan) untuk lampiran nota kasir/SPK. Selalu semua lembar.
-    void SaveTicket()
-    {
-        var dlg = new SaveFileDialog { Filter = "PDF|*.pdf", FileName = "print-ticket.pdf" };
-        if (dlg.ShowDialog() != true) return;
-        if (TicketSettings() is not { } lines) { MessageBox.Show(Lang.T("NestFirst"), App.Brand); return; }
-        try
-        {
-            Export.Ticket(dlg.FileName, PaperBox.SelectedItem as string ?? "Custom", sheets, sheetW, sheetH, MarginMm, lines);
-            Redraw(Lang.T("Saved", dlg.FileName));
-        }
-        catch (Exception ex) { MessageBox.Show(SaveFail(ex), App.Brand); }
-    }
     void DeletePlaced_Click(object s, RoutedEventArgs e) => DeleteSel();
     void Exit_Click(object s, RoutedEventArgs e) => Close();
 
@@ -798,7 +772,7 @@ public partial class MainWindow : Window
     internal static string SaveFail(Exception ex) => ex is IOException or UnauthorizedAccessException ? Lang.T("SaveFail") : ex.Message;
 
     // Satu tombol export (daftar tugas leader, keputusan user 2026-11-08): tombol Export dan Ctrl+E membuka dialog; Ctrl+Shift+E membuka dialog dengan
-    // JPG terpilih. Dialog memilih format (PDF untuk cetak dan potong, SVG per layer untuk CorelDRAW, JPG untuk customer, Print Ticket), isi file
+    // JPG terpilih. Dialog memilih format (PDF untuk cetak dan potong, SVG per layer untuk CorelDRAW, JPG untuk customer), isi file
     // (print + cutting, print saja, cutting saja), lembar, dan tanda registrasi (bawaan mati; di layar tetap mengikuti menu Tampilan).
     void Export_Click(object s, RoutedEventArgs e) => ExportDialog(ExportKind.Pdf);
 
@@ -809,7 +783,6 @@ public partial class MainWindow : Window
         if (!NumbersValid()) return;
         var w = new ExportWindow([.. sheets.Select(sh => Nest.Stickers(sh).Count())], start) { Owner = this };
         if (w.ShowDialog() != true) return;
-        if (w.Kind == ExportKind.Ticket) { SaveTicket(); return; }
         var chosen = w.Sheets;
         if (!ReadyToExport(chosen.Select(i => sheets[i]))) return;
         string ext = w.Kind switch { ExportKind.Svg => "svg", ExportKind.Jpg => "jpg", _ => "pdf" };

@@ -68,7 +68,7 @@ Repo ini tidak punya proyek uji unit (xUnit/NUnit) dan tidak punya pemeriksaan o
    - Artwork PDF/AI ditempel sebagai objek vektor (Form XObject) dari salinan yang dibuat saat dimuat.
    - Gambar diambil dari memori.
    - Garis potong berwarna CMYK murni (DeviceCMYK), tebal 0,1 mm.
-10. **Hasil pendukung:** preview JPG dan Print Ticket.
+10. **Hasil pendukung:** preview JPG.
 
 **Di luar Printech (operator, [kebutuhan aplikasi §10](../kebutuhan-aplikasi.md))**
 11. Buka PDF di CorelDRAW, lalu pasang tanda registrasi dengan cara yang biasa dipakai operator.
@@ -88,7 +88,7 @@ Repo ini tidak punya proyek uji unit (xUnit/NUnit) dan tidak punya pemeriksaan o
 | Susun otomatis dan pemeriksaan bentuk | [kode mesin](../../StickerLayout/Core.cs) | pemeriksaan otomatis, P3, P5; validasi B1–B7 | — |
 | Edit tata letak (jendela aplikasi) | [kode jendela utama](../../StickerLayout/MainWindow.xaml.cs) | Fungsi tempel otomatis, pemeriksaan, dan penuhi lembar, serta logika editor garis potong lewat pemeriksaan otomatis; alur di jendela lewat uji tata letak (`ui-edit-layout.ps1`: EDIT-01..08, EDIT-11, CUT-12), uji urungkan (`ui-undo.ps1`: EDIT-12), uji editor tanpa mouse (`ui-editor-garis.ps1`: EDIT-13), dan uji editor dengan mouse (`ui-editor-mouse.ps1`: EDIT-14, EDIT-16, EDIT-18, EDIT-20) | Uji tampilan tidak termasuk pemeriksaan otomatis: dijalankan terpisah, dan butuh PC yang tidak sedang dipakai |
 | Export PDF | [kode export](../../StickerLayout/Export.cs) | pemeriksaan otomatis S8 dan salinan PDF; validasi E1, X1–X3 | CorelDRAW |
-| Preview JPG dan Print Ticket | [kode export](../../StickerLayout/Export.cs) | pemeriksaan otomatis; validasi X4–X5 | — |
+| Preview JPG | [kode export](../../StickerLayout/Export.cs) | pemeriksaan otomatis; validasi X4 | — |
 | Rapikan gambar (dibekukan) | [kode Rapikan](../../StickerLayout/Cleanup.cs), [jendela Rapikan](../../StickerLayout/CleanupWindow.xaml.cs) | pemeriksaan otomatis, P4, P5 | Jendela Rapikan |
 | Kinerja dan memori | [kode jendela utama](../../StickerLayout/MainWindow.xaml.cs), [kode mesin](../../StickerLayout/Core.cs) | P5 otomatis; P6 manual; profil memori (`ram-profil.ps1`) | Tidak ada pemeriksaan otomatis untuk memori |
 
@@ -183,6 +183,8 @@ Repo ini tidak punya proyek uji unit (xUnit/NUnit) dan tidak punya pemeriksaan o
 
 **CDR tanpa CorelDRAW dan AI tanpa PDF-compatible (2026-11-07):** keputusan user 2026-11-06, disetujui leader (kebutuhan aplikasi F1 dan §6). CDR dibaca lewat libcdr lebih dulu; CorelDRAW hanya cadangan. Kriteria IMP-05, IMP-06, dan skenario uji stabilitas P1 diubah mengikuti pesan baru. IMP-06 menjadi NOT RUN karena uji tampilannya belum diulang dengan pesan baru; logikanya lulus di pemeriksaan otomatis P1. Pemeriksaan otomatis juga membuka contoh CDR dari uji LibreOffice dan menolak AI yang disimpan tanpa PDF-compatible.
 
+**Print Ticket dihapus (2026-12-15):** keputusan user, tidak diperlukan (kebutuhan aplikasi F20). Kasus EXP-07, EXP-08, dan HW-14 serta syarat validasi X5 dihapus. Angka dan catatan Print Ticket di hasil sebelum tanggal ini tetap sebagai riwayat.
+
 ## 5. Matriks format
 
 | Aspek | PDF | AI (PDF-compatible) | CDR | PNG | JPG | SVG |
@@ -224,14 +226,14 @@ Lembar kerja yang sama, untuk diisi saat menguji: [lembar hasil uji (CSV)](lemba
 
 ### Sudah tertulis
 
-- [Kebutuhan aplikasi](../kebutuhan-aplikasi.md) F1–F33: format input, pemangkasan, garis kiss/die, kertas, margin, susun banyak lembar, edit, export CMYK murni, bahasa, dpi 150, preview 2000 piksel, Rapikan, garis dengan sedikit titik, bleed paling besar sama dengan jarak, indikator dan target bahan, tempel otomatis, Print Ticket, penuhi lembar, urungkan, editor garis potong, smart select, desain kotak, preset bentuk, warna border, tanda registrasi, export SVG, pilihan susun Hemat dan Rapi, duplikat kanvas, salin-tempel stiker, atur ukuran di kanvas.
+- [Kebutuhan aplikasi](../kebutuhan-aplikasi.md) F1–F33: format input, pemangkasan, garis kiss/die, kertas, margin, susun banyak lembar, edit, export CMYK murni, bahasa, dpi 150, preview 2000 piksel, Rapikan, garis dengan sedikit titik, bleed paling besar sama dengan jarak, indikator dan target bahan, tempel otomatis, penuhi lembar, urungkan, editor garis potong, smart select, desain kotak, preset bentuk, warna border, tanda registrasi, export SVG, pilihan susun Hemat dan Rapi, duplikat kanvas, salin-tempel stiker, atur ukuran di kanvas.
 - Kebutuhan aplikasi §6 (keputusan): penjaga jarak offset − 0,3 mm, die membungkus kiss, grid 1 mm, proses pembantu CDR 30 detik.
 - Kebutuhan aplikasi §8 (batasan): hanya garis luar dan lubang asli yang tetap terbuka (donat) yang dipotong; SVG menjadi gambar (tanpa peringatan), dan PDF yang diputar menjadi gambar dengan peringatan.
 - [Skenario uji garis potong](../UJI-GARIS-POTONG.md) S1–S23, [skenario uji stabilitas](../UJI-STABILITAS.md) P1–P10, dan daftar uji operator di kebutuhan aplikasi §10 butir 1–18.
 - Spesifikasi leader:
   - bagian 2: memori ±120 MB, tampilan tetap responsif;
   - bagian 3: CMYK murni (DeviceCMYK), bleed;
-  - bagian 4: indikator bahan, tempel otomatis, preset bahan (dihapus 2026-10-23), Print Ticket;
+  - bagian 4: indikator bahan, tempel otomatis, preset bahan (dihapus 2026-10-23), Print Ticket (dihapus 2026-12-15);
   - tahap export (Printech-Deskripsi.pdf).
 
 ### Syarat baru (usulan, perlu disetujui)
@@ -242,7 +244,6 @@ Lembar kerja yang sama, untuk diisi saat menguji: [lembar hasil uji (CSV)](lemba
    - E1/X1: 0,05 mm;
    - B7: 0,5 poin persen;
    - X4: kecocokan 95%;
-   - X5: ±1 poin;
    - ukuran artwork ±0,2/±0,3/±0,5 mm;
    - garis potong ±0,4 mm.
 3. Toleransi selisih potong fisik di Graphtec. Usulan ±0,5 mm. [Catatan riset](../RESEARCH.md) menyebut ketelitian mesin ±0,3 mm, tetapi itu belum dipastikan.

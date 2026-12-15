@@ -17,6 +17,7 @@ data = json.load(open(SRC / "validasi.json", encoding="utf-8"))
 sc = next(s for s in data if s["name"] == SCEN)
 sh = sc["sheets"][SHEET]
 ds = {d["id"]: d for d in sc["designs"]}
+st = ds[sh["placements"][0]["d"]]  # pengaturan potong untuk panel "Tiket lembar" di index.html
 
 
 def bez(p0, p1, p2, p3, n):
@@ -96,7 +97,7 @@ sim = {
     "scenario": SCEN, "sheet": SHEET + 1, "sheets": len(sc["sheets"]),
     "stickersAll": sum(len(s["placements"]) for s in sc["sheets"]),
     "W": sc["cw"], "H": sh["h"], "margin": sc["margin"], "gap": sc["gap"], "use": sh["use"],
-    "ticket": sc["ticketLines"],
+    "ticket": [f"{n}: offset {v[1]:g} mm, halus {v[2]:g} mm" for n, v in (("Kiss-cut", st["kissCut"]), ("Die-cut", st["dieCut"])) if v[0]],
     "sources": sorted({ds[i]["source"] for i in used}),
     "designs": designs, "placements": [[p["d"], p["x"], p["y"], p["rot"]] for p in sh["placements"]],
     "tex": "data:image/jpeg;base64," + base64.b64encode(jpg.getvalue()).decode(),

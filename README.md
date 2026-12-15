@@ -60,7 +60,6 @@ Isi README ini:
    - **PDF:** satu halaman per lembar. Artwork vektor tetap vektor. Garis kiss magenta C0 M100 Y0 K0, die cyan C100 M0 Y0 K0.
    - **SVG:** satu file per lembar dengan layer Artwork, Kiss Cut, Die Cut, dan tanda registrasi, untuk dibuka di CorelDRAW. Artwork di dalamnya berupa gambar dan warnanya RGB; export PDF tetap menjaga vektor dan CMYK.
    - **JPG preview:** untuk konfirmasi ke customer lewat WhatsApp. Bingkai merah tidak ikut di JPG.
-   - **Print Ticket:** ringkasan satu halaman A4 untuk lampiran SPK, selalu untuk semua lembar.
    - **Isi file** (PDF dan SVG): Print + cutting, Print saja (untuk printer, tanpa garis potong), atau Cutting saja (garis potong saja).
    - **Lembar:** centang lembar yang diexport. File per lembar memakai nomor lembar aslinya, misalnya `nama-3.svg`.
    - **Tanda registrasi:** ikut ke file hanya bila dicentang (bawaan mati).
@@ -130,7 +129,7 @@ Buka lewat **Lainnya** (ikon titik tiga) di baris desain, lalu **Edit garis poto
 - **Alat Zoom (Z):** klik untuk memperbesar, Alt+klik untuk memperkecil.
 - **Penggaris (mm):** tampil di atas dan kiri lembar. Bisa disembunyikan lewat tombol penggaris di batang alat kiri.
 - **Bahasa:** menu **Bahasa**, pilih Indonesia atau English.
-- **Satuan:** menu **Satuan**, pilih mm (bawaan), cm, m, inci, atau px (dihitung pada 300 ppi). Kotak angka, daftar desain, panel Pilihan, judul lembar, dan penggaris ikut satuan itu. Pesan peringatan, Print Ticket, dan editor garis potong tetap dalam mm.
+- **Satuan:** menu **Satuan**, pilih mm (bawaan), cm, m, inci, atau px (dihitung pada 300 ppi). Kotak angka, daftar desain, panel Pilihan, judul lembar, dan penggaris ikut satuan itu. Pesan peringatan dan editor garis potong tetap dalam mm.
 - **Tanda registrasi:** tombol siku di batang alat kiri (di bawah penggaris), atau menu **Tampilan**, centang **Tanda registrasi** (bawaan: mati).
   - Pilihan itu menggambar siku L hitam di 4 pojok lembar di layar. Ke file export, siku hanya ikut bila **Tanda registrasi** dicentang di dialog Export.
   - Stiker tidak ditaruh dalam 6 mm dari tanda (area pindai menurut manual Graphtec). Stiker yang masuk area itu ditandai merah; klik Susun otomatis untuk memindahkannya.
@@ -314,7 +313,7 @@ Hasilnya `publish\Printech-win-x64.zip`, berisi folder `Printech`. Folder `publi
 | `StickerLayout/Core.cs` | Mesin utama: memuat desain, garis potong otomatis (gambar bantu, penghalusan, Potrace), susun otomatis, pembaca CDR lewat libcdr, dan proses pembantu CorelDRAW |
 | `StickerLayout/libcdr/` | Alat libcdr dari MSYS2 untuk membuka CDR tanpa CorelDRAW, beserta DLL dan teks lisensinya. Asal, versi, dan sidik SHA256-nya ada di `SUMBER.txt` |
 | `StickerLayout/Curves.cs`, `Shapes.cs`, `SmartSelect.cs` | Titik garis potong (lurus/kurva), preset bentuk dan desain kotak, smart select |
-| `StickerLayout/Export.cs`, `ExportSvg.cs`, `ExportWindow.xaml(.cs)`, `Pdfium.cs` | Export PDF, preview JPG, Print Ticket, export SVG, dialog Export; membuka PDF/AI |
+| `StickerLayout/Export.cs`, `ExportSvg.cs`, `ExportWindow.xaml(.cs)`, `Pdfium.cs` | Export PDF, preview JPG, export SVG, dialog Export; membuka PDF/AI |
 | `StickerLayout/Cleanup.cs` | Rapikan gambar (hapus latar, penghapus klik, kikis tepi) |
 | `StickerLayout/MainWindow.*`, `CutEditWindow.*`, `CleanupWindow.*`, `RulerControl.cs`, `Theme.xaml` | Tampilan: jendela utama, editor garis potong, jendela Rapikan, penggaris, tema |
 | `StickerLayout/Strings.cs` | Teks tampilan dalam bahasa Indonesia dan English |

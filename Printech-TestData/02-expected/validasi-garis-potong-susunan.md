@@ -79,12 +79,12 @@ Semua jarak dalam mm. Garis potong diambil titiknya setiap 0,05 mm, lalu jarak s
 
 ## X. Hasil export (tahap keempat)
 
-Semua dicek dari file hasil export (PDF produksi, preview JPG, Print Ticket), bukan dari tampilan di layar. Warna diperiksa dengan dua cara:
+Semua dicek dari file hasil export (PDF produksi, preview JPG), bukan dari tampilan di layar. Warna diperiksa dengan dua cara:
 
 - **Pemeriksaan isi PDF (preflight):** perintah warna dibaca langsung dari isi PDF.
 - **Pisah warna CMYK (separasi):** halaman diubah menjadi gambar CMYK tanpa penghalusan tepi (antialias) oleh MuPDF, lalu nilai tiap pelat warna (C, M, Y, K) dibaca di titik-titik garis potong.
 
-Skenario: semua PDF di atas. Preview dan Print Ticket dibuat untuk skenario B. Lembar B-campuran dipenuhi dengan tombol "Penuhi lembar" (dulu bernama Compact, sejak 2026-10-21; sebelumnya lembar terakhir dipadatkan). Tambahan **X-pdf-diputar** berisi `pdf-rotated.pdf` (halaman diputar 90°, /Rotate 90), `pdf-single-page.pdf`, dan `khusus/pdf-encrypted.pdf` (sejak 2026-10-21, temuan D8).
+Skenario: semua PDF di atas. Preview dibuat untuk skenario B. Lembar B-campuran dipenuhi dengan tombol "Penuhi lembar" (dulu bernama Compact, sejak 2026-10-21; sebelumnya lembar terakhir dipadatkan). Tambahan **X-pdf-diputar** berisi `pdf-rotated.pdf` (halaman diputar 90°, /Rotate 90), `pdf-single-page.pdf`, dan `khusus/pdf-encrypted.pdf` (sejak 2026-10-21, temuan D8).
 
 | Kode | Hasil | Lulus bila |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ Skenario: semua PDF di atas. Preview dan Print Ticket dibuat untuk skenario B. L
 | X2 | Warna garis potong | Pemeriksaan isi PDF: setiap garis memakai warna CMYK langsung (DeviceCMYK) `0 1 0 0 K` (kiss) atau `1 0 0 0 K` (die); jumlahnya = jumlah garis kiss/die per lembar; tidak ada warna RGB, profil warna (ICC), warna khusus (Separation), atau perintah warna lain (`CS`/`SCN`); tidak ada profil output (OutputIntent). Pisah warna: di setiap titik sampel, garis kiss tepat C 0 M 100 Y 0 K 0, dan garis die tepat C 100 M 0 Y 0 K 0. |
 | X3 | Vektor | Desain PDF/AI tetap vektor: ditempel sebagai objek vektor (Form XObject), warna isi CMYK sama persis dengan file input, tanpa gambar. Gambar hanya untuk PNG/JPG/SVG, dan untuk PDF yang memang tidak bisa vektor (halaman diputar, atau PDF terenkripsi yang gagal ditempel oleh pustaka PDFsharp). PDF yang menjadi gambar wajib memunculkan peringatan, sesuai [kebutuhan aplikasi](../../docs/kebutuhan-aplikasi.md), dan export tetap jadi. |
 | X4 | Preview JPG | Satu file JPEG per lembar. Sisi panjang 2000 piksel (±1). Perbandingan sisi = ukuran lembar (±1 piksel). Di setiap posisi stiker, preview dan PDF sama-sama berisi artwork (cocok minimal 95%). |
-| X5 | Print Ticket | PDF 1 halaman A4 (210 × 297 mm, ±0,5). Isinya: total lembar, total stiker, efisiensi bahan (±1 poin dari hitung ulang), rincian per lembar (pcs dan bahan) dan per desain (pcs), serta pengaturan potong (kiss/die, jarak, bleed). Semua angka sesuai layout. |
+| X5 | Print Ticket | Dihapus 2026-12-15 bersama fiturnya (keputusan user). |
 
 ## Catatan dokumentasi
 

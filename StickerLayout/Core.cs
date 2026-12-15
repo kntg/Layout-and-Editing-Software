@@ -31,7 +31,7 @@ public record Cut(bool On, double Off, double Smooth)
 
 // Satuan tampilan (daftar tugas 2026-11-20): semua angka disimpan dan dihitung dalam mm; kotak isian, daftar desain, panel Pilihan, judul lembar,
 // dan penggaris memakai satuan pilihan. px dihitung pada 300 ppi, target resolusi cetak proyek (Sticker.MinDpi).
-// shortcut: pesan peringatan, Print Ticket, dan editor garis potong tetap dalam mm.
+// shortcut: pesan peringatan dan editor garis potong tetap dalam mm.
 public static class Units
 {
     public static readonly (string Name, double Mm, string Fmt)[] All =
@@ -1194,7 +1194,7 @@ public static class Yield
         return f > 0 ? Nest.Stickers(ps).Sum(p => p.S.AreaMm2) / f : 0;
     }
 
-    // Bahan terpakai di semua lembar: dipakai layar dan Print Ticket, supaya angkanya selalu sama.
+    // Bahan terpakai di semua lembar.
     public static double Use(IList<List<Placed>> sheets, double w, IList<double> h, double margin)
     {
         double f = sheets.Select((_, i) => Fillable(w, h[i], margin)).Sum();

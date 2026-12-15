@@ -1060,18 +1060,14 @@ public static class SelfCheck
                 regOk, $"jarak terdekat ke tanda: susun {dRun:F2}, Penuhi lembar {dFill:F2} (+{regAdded} stiker), snap {dSnap:F2} mm (batas {regClear:F2}); "
                 + $"tanpa tanda {dOld:F2} mm; pojok ditandai {badOn}/{badOff}; tebal {regStroke} mm, panjang {regLen} mm");
 
-            // Indikator bahan: bentuk reguler vs irregular, warna target, Print Ticket 1 halaman A4.
+            // Indikator bahan: bentuk reguler vs irregular, warna target.
             var fillOf = items.ToDictionary(s => s.Name, s => s.Fill);
             Check(fillOf["badge.svg"] > 0.85 && Math.Abs(fillOf["circle.png"] - Math.PI / 4) < 0.03 && fillOf["star.jpg"] < 0.75,
                 $"isi bentuk salah: badge {fillOf["badge.svg"]:F2}, circle {fillOf["circle.png"]:F2}, star {fillOf["star.jpg"]:F2}");
             Check(Yield.Level(0.76, true) == 2 && Yield.Level(0.72, true) == 1 && Yield.Level(0.65, true) == 0
                 && Yield.Level(0.61, false) == 2 && Yield.Level(0.56, false) == 1 && Yield.Level(0.50, false) == 0, "batas warna bahan salah");
-            var ticket = Path.Combine(dir, "print-ticket.pdf");
-            Export.Ticket(ticket, "A4", sheets, A4W, sheets.Select(_ => A4H).ToList(), Margin, ["uji"]);
-            using (var tk = PdfReader.Open(ticket, PdfDocumentOpenMode.Import))
-                Check(tk.PageCount == 1 && Math.Abs(tk.Pages[0].Width.Millimeter - 210) < 0.5, "Print Ticket bukan 1 halaman A4");
             log.Add($"bahan: isi bentuk badge {fillOf["badge.svg"]:F2}, circle {fillOf["circle.png"]:F2}, star {fillOf["star.jpg"]:F2}; "
-                + $"lembar 1 {Yield.Use(sheets[0], A4W, A4H, Margin):P0} ({(Yield.Regular(sheets[0]) ? "reguler" : "irregular")}); Print Ticket 1 halaman A4");
+                + $"lembar 1 {Yield.Use(sheets[0], A4W, A4H, Margin):P0} ({(Yield.Regular(sheets[0]) ? "reguler" : "irregular")})");
 
             var heights = sheets.Select(_ => A4H).ToList();
             var outPdf = Path.Combine(dir, "export.pdf");
@@ -1295,16 +1291,13 @@ public static class SelfCheck
             var gwA3 = GwSheets();
             if (gwA3.Count != 1 || gwA3[0].Count != 4 || gwA3[0].Any(p => p.S != gwGroup) || Nest.Check(gwA3[0], 320, 480, Margin, false, Gap) != 0)
                 gwBad.Add($"4 grup di A3+: {gwA3.Count} lembar, {string.Join(" + ", gwA3.Select(sh => sh.Count))} grup");
-            // Grup: Print Ticket memuat garis potong stiker di dalamnya, dan opsi garis potong per desain (panel Pilihan) terkunci.
-            var gwSettings = (List<string>)GwCall("TicketSettings")!;
-            if (!gwSettings.Any(t => t.StartsWith(Lang.T("Kiss")))) gwBad.Add("Print Ticket grup: " + string.Join(" | ", gwSettings));
+            // Grup: opsi garis potong per desain (panel Pilihan) terkunci.
             GwCall("SetCuts", gwGroup, (new Cut(true, 3, 1), new Cut(false, 0, 0), false));
             if (gwGroup.OwnCut) gwBad.Add("opsi garis potong tidak terkunci untuk grup");
-            // Persen bahan, pcs Print Ticket, dan garis cross dihitung dari stiker di dalam grup, bukan dari kotak grupnya.
+            // Persen bahan, jumlah pcs, dan garis cross dihitung dari stiker di dalam grup, bukan dari kotak grupnya.
             double gwArea = gwA3.SelectMany(sh => sh).Sum(g => g.S.Group?.Sum(k => k.S.AreaMm2) ?? 0);
             if (gwA3.Count != 1 || Math.Abs(Yield.Use(gwA3[0], 320, 480, Margin) - gwArea / Yield.Fillable(320, 480, Margin)) > 1e-9) gwBad.Add("persen bahan grup");
-            if (!Export.TicketLines("A3+", gwA3, 320, [480], Margin, []).Any(t => t.Text == Lang.T("TicketPcs", 4 * gwOnSheet)))
-                gwBad.Add("Print Ticket tidak menghitung stiker di dalam grup");
+            if ((string)GwCall("Summary")! != Lang.T("Summary", 4 * gwOnSheet, 1)) gwBad.Add("jumlah pcs tidak menghitung stiker di dalam grup");
             int gwKind = Cross.Kind;
             Cross.Kind = 2;
             var gwLines = Cross.Lines(gwA3[0]);
@@ -1808,7 +1801,7 @@ public static class SelfCheck
                 mwBad.Add($"hapus desain tersembunyi: peringatan lebih besar dari kertas {bigLeft} (harapan 5); sesudah urungkan {mwItems.Count} desain, tersembunyi {mwItems[1].Hidden}, {MwPlaced(1)} stiker");
 
             // Opsi garis potong per desain: kiss 1 mm dan die 3 mm hanya untuk desain pertama. Panel Garis potong tidak lagi mengubahnya, ubah ukuran dan baris
-            // baru hasil pisah desain membawanya, Print Ticket menyebutnya, dan desain bisa kembali mengikuti panel.
+            // baru hasil pisah desain membawanya, dan desain bisa kembali mengikuti panel.
             var ownCut = (Kiss: new Cut(true, 1, 0), Die: new Cut(true, 3, 0));
             bool OwnOk(Sticker d) => d.OwnCut && d.LoadedKiss == ownCut.Kiss && d.LoadedDie == ownCut.Die && d.Die != "";
             // Lebar yang baru diketik di daftar desain ikut dipakai dengan rasio tetap, dan Simpan langsung menyusun ulang lembar seperti Edit garis potong
@@ -1832,29 +1825,18 @@ public static class SelfCheck
             bool ownSplit = mwItems.Count == 3 && ownPick.S == mwItems[1] && OwnOk(mwItems[1]) && OwnOk(mwItems[0]);
             MwCall("Arrange");
             bool ownArranged = OwnOk(mwItems[0]) && OwnOk(mwItems[1]) && !mwItems[2].OwnCut;
-            var ownLine = Export.TicketLines("A3+", MwSheets(), (double)MwGet("sheetW")!, (List<double>)MwGet("sheetH")!, Margin, [])
-                .Select(l => l.Text).FirstOrDefault(t => t.StartsWith(mwItems[0].Name)) ?? "";
-            bool ownTicket = ownLine.Contains($"{Lang.T("Kiss")} 1 mm, {Lang.T("Die")} 3 mm");
-            // Bagian Pengaturan di Print Ticket memakai panel Garis potong (kiss 3 mm, halus 1 mm, tanpa die), walau stiker pertama di lembar punya
-            // garis potong sendiri; garis potong sendiri ditulis di baris desainnya (tinjauan 2026-11-14).
-            bool firstOwn = MwSheets().SelectMany(sh => sh).First().S.OwnCut;
-            var ticketSet = typeof(MainWindow).GetMethod("TicketSettings", Priv)?.Invoke(mw, null) as List<string>;
-            bool ticketPanel = ticketSet != null && ticketSet.Contains(Lang.T("TicketCut", Lang.T("Kiss"), 3.0, 1.0)) && !ticketSet.Any(l => l.StartsWith(Lang.T("Die")));
-            string ticketText = ticketSet == null ? "(TicketSettings tidak ada)" : string.Join(" / ", ticketSet);
             MwCall("SetCuts", mwItems[0], null);
             bool ownBack = !mwItems[0].OwnCut && mwItems[0].LoadedKiss.Off == 3 && !mwItems[0].LoadedDie.On && !mwItems[0].CutBadge.Contains(Lang.T("CutOwn")) && OwnOk(mwItems[1]);
             MwCall("Undo");
             bool ownUndone = OwnOk(mwItems[0]);
             bool cutRule = Cut.Error(none, none) == "NeedCut" && Cut.Error(new(true, 2, 0), new(true, 2, 0)) == "DieInside" && Cut.Error(kiss, die) == null && Cut.Error(kiss, none) == null;
-            if (!ownSet || !ownKept || !ownSplit || !ownArranged || !ownTicket || !ownBack || !ownUndone || !cutRule || !ownRatio || !ownRearranged || !menuOpt || !ticketPanel)
+            if (!ownSet || !ownKept || !ownSplit || !ownArranged || !ownBack || !ownUndone || !cutRule || !ownRatio || !ownRearranged || !menuOpt)
                 mwBad.Add($"opsi garis potong per desain: tersimpan {ownSet}, panel diubah tetap {ownKept}, ikut ke baris baru {ownSplit}, tetap sesudah susun {ownArranged}, "
-                    + $"Print Ticket \"{ownLine}\" {ownTicket}, kembali ke panel {ownBack}, urungkan {ownUndone}, aturan kiss dan die {cutRule}, "
-                    + $"lebar baru {ownSize} {ownRatio}, lembar disusun ulang {ownRearranged}, ada di klik kanan {menuOpt}, "
-                    + $"Pengaturan Print Ticket \"{ticketText}\" {ticketPanel} (stiker pertama punya garis sendiri: {firstOwn})");
+                    + $"kembali ke panel {ownBack}, urungkan {ownUndone}, aturan kiss dan die {cutRule}, "
+                    + $"lebar baru {ownSize} {ownRatio}, lembar disusun ulang {ownRearranged}, ada di klik kanan {menuOpt}");
             Check(mwBad.Count == 0, "baris desain: " + string.Join("; ", mwBad));
             log.Add($"baris desain: naik/turun {stepUp} pcs lalu {stepDone} stiker sesudah susun, paling kecil {stepDown}; tombol mata: tersembunyi, dilewati Penuhi lembar, urungkan dan ulangi; "
-                + $"opsi garis potong sendiri: lebar baru {ownSize}, lembar disusun ulang, ada di klik kanan, tetap saat panel diubah, ikut ke baris baru, Print Ticket \"{ownLine}\", "
-                + $"Pengaturan Print Ticket \"{ticketText}\"");
+                + $"opsi garis potong sendiri: lebar baru {ownSize}, lembar disusun ulang, ada di klik kanan, tetap saat panel diubah, ikut ke baris baru");
             sizeLog.Add($"kotak 40 x 30 mm: paling kecil {minW:F1} mm, paling besar {maxW:F1} mm; lingkaran 40 -> 80 mm, jarak garis {sizeGap:F2} -> {sizeGap2:F2} mm; tepi kiri baris Rapi {evenRows[0].Min(p => p.X):F0} mm; "
                 + $"Hemat foto 178 x 100 mm: lembar pertama {packed[0].Count} pcs, {packed.Count} lembar");
             S(20, "atur ukuran di kanvas dan tepi kiri Rapi: pojok seberang diam, rasio terkunci atau bebas, jarak garis tetap, batas ukuran, stiker lain dengan desain sama tidak ikut, tepi rata tanpa menambah lembar", sizeBad.Count == 0,
@@ -1964,10 +1946,7 @@ public static class SelfCheck
             if (heapUse <= 1) groupBad.Add($"uji butuh bahan di atas 100%, dapat {heapUse:P0}");
             if (Yield.Level(heapUse, true) != 0 || Yield.Level(heapUse, false) != 0) groupBad.Add("bahan di atas 100% tampil sebagai target tercapai");
             if (Yield.Shown(heapUse) != 1 || Yield.Shown(0.6) != 0.6) groupBad.Add($"tampilan bahan {Yield.Shown(heapUse):P0} untuk {heapUse:P0}");
-            var heapTicket = Export.TicketLines("A4", heap, A4W, [A4H], Margin, ["uji pengaturan"]).Select(l => l.Text).ToList();
-            if (!heapTicket.Contains(Lang.T("TicketUse", 1.0, 0.0)) || !heapTicket.Contains(Lang.T("TicketSheetLine", 1, 60, 1.0)))
-                groupBad.Add("Print Ticket menulis bahan di atas 100%");
-            S(22, "pilih banyak dan bahan: tempel berkelompok semua atau tidak sama sekali; bahan di atas 100% tampil 100% dan merah, juga di Print Ticket", groupBad.Count == 0, string.Join("; ", groupBad));
+            S(22, "pilih banyak dan bahan: tempel berkelompok semua atau tidak sama sekali; bahan di atas 100% tampil 100% dan merah", groupBad.Count == 0, string.Join("; ", groupBad));
 
             // S23: keadaan sementara saat stiker ditarik. Dokumen tidak berubah sebelum dilepas; pindah, salin, dan tanpa tempat.
             var stateBad = new List<string>();
@@ -2103,16 +2082,9 @@ public static class SelfCheck
                 $"penuhi lembar salah: +{added} stiker, isi ulang +{again}, lembar {sheets.Count} -> {fs.Count}, desain bertambah {grew}");
             log.Add($"penuhi lembar: {before} -> {before + added} stiker di {fs.Count} lembar A4, {grew} desain bertambah, isi ulang +{again}");
 
-            // Isi Print Ticket: total lembar, total pcs, efisiensi bahan, baris per lembar dan per desain, pengaturan.
-            var tl = Export.TicketLines("A4", sheets, A4W, heights, Margin, ["uji pengaturan"]).Select(l => l.Text).ToList();
-            double tUse = sheets.Sum(x => x.Sum(p => p.S.AreaMm2)) / (sheets.Count * Yield.Fillable(A4W, A4H, Margin));
-            int pcs = sheets.Sum(x => x.Count);
-            Check(tl.Contains(Lang.T("TicketSheets", sheets.Count)) && tl.Contains(Lang.T("TicketPcs", pcs)) && tl.Contains(Lang.T("TicketUse", tUse, 1 - tUse))
-                && sheets.Select((sh, i) => Lang.T("TicketSheetLine", i + 1, sh.Count, Yield.Use(sh, A4W, A4H, Margin))).All(tl.Contains)
-                && sheets.SelectMany(x => x).GroupBy(p => p.S).All(gp => tl.Any(t => t.StartsWith(gp.Key.Name + " — ") && t.EndsWith($" — {gp.Count()} pcs")))
-                && tl[^1] == "uji pengaturan",
-                "isi Print Ticket salah: " + string.Join(" | ", tl));
-            log.Add($"print ticket: {tl.Count(t => t.Length > 0)} baris; {Lang.T("TicketSheets", sheets.Count)}; {Lang.T("TicketPcs", pcs)}; {Lang.T("TicketUse", tUse, 1 - tUse)}");
+            // Bahan semua lembar (angka di layar): luas semua stiker dibagi luas terpakai semua lembar.
+            double allUse = sheets.Sum(x => x.Sum(p => p.S.AreaMm2)) / (sheets.Count * Yield.Fillable(A4W, A4H, Margin));
+            Check(Math.Abs(Yield.Use(sheets, A4W, heights, Margin) - allUse) < 1e-9, "persen bahan semua lembar salah");
             log.Add("OK");
             File.WriteAllLines(Path.Combine(dir, "selfcheck.txt"), log);
             return 0;
@@ -2421,7 +2393,6 @@ public static class SelfCheck
                 ("PDF", () => Export.Pdf(locked, [[framed]], A4W, [A4H])),
                 ("JPG", () => Export.Preview(locked, [[framed]], A4W, [A4H], Margin)),
                 ("SVG", () => ExportSvg.Svg(locked, [[framed]], A4W, [A4H], Margin)),
-                ("Print Ticket", () => Export.Ticket(locked, "A4", [[framed]], A4W, [A4H], Margin, [])),
             })
                 try { save(); bad.Add($"export {kind} ke file terkunci tidak gagal"); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { if (MainWindow.SaveFail(ex) != Lang.T("SaveFail")) bad.Add($"export {kind} ke file terkunci: pesan teknis '{ex.Message}'"); }
@@ -2473,10 +2444,11 @@ public static class SelfCheck
         return bad;
     }
 
-    // CDR tanpa CorelDRAW dan AI tanpa PDF-compatible (keputusan user 2026-11-06). Dipanggil sesudah export PDF pertama: font Windows untuk PDFsharp sudah aktif.
+    // CDR tanpa CorelDRAW dan AI tanpa PDF-compatible (keputusan user 2026-11-06).
     static (List<string> Bad, string Note) ImportErrors(string dir, Cut kiss, Cut die)
     {
         var bad = new List<string>();
+        PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true; // XFont untuk file AI tiruan di bawah
 
         // AI dari Illustrator yang disimpan tanpa PDF-compatible: PDF sah berisi satu halaman pengganti. Harus ditolak, bukan dimuat sebagai desain.
         var pgf = Path.Combine(dir, "pgf.ai");

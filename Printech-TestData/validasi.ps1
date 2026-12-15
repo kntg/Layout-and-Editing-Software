@@ -54,8 +54,8 @@ function LastSheet($sheets, [double]$cw, [double]$ch, [double]$margin, [double]$
 }
 # $sheets: null = susun otomatis dengan Nest.Run; atau daftar lembar berisi Placed buatan sendiri.
 # -fill: ruang kosong diisi salinan desain bergiliran seperti tombol "Penuhi lembar"; jumlah per desain ikut hasil
-# (MainWindow.Compact_Click). Skenario B-* juga membuat preview JPG dan Print Ticket dengan isi pengaturan yang sama
-# seperti MainWindow.Ticket_Click. -marks: susun dan cek menjauhi area pindai tanda registrasi (menu Tanda registrasi aktif);
+# (MainWindow.Compact_Click). Skenario B-* juga membuat preview JPG.
+# -marks: susun dan cek menjauhi area pindai tanda registrasi (menu Tanda registrasi aktif);
 # PDF tetap tanpa tanda supaya preflight X2 hanya menilai garis potong.
 function Run([string]$name, $designs, [double]$cw, [double]$ch, [double]$margin = 10, [double]$gap = 2, $sheets = $null, [switch]$fill, [switch]$marks) {
   $tb = 0
@@ -66,21 +66,15 @@ function Run([string]$name, $designs, [double]$cw, [double]$ch, [double]$margin 
   }
   $h = [System.Collections.Generic.List[double]]::new(); foreach ($s in $sheets) { $h.Add($ch) }
   $warn = [StickerLayout.Export]::Pdf("$Out\$name.pdf", $sheets, $cw, $h)
-  $prev = @(); $ticket = $null; $tlines = @()
+  $prev = @()
   if ($name -like 'B-*') {
     $prev = @([StickerLayout.Export]::Preview("$Out\$name-preview.jpg", $sheets, $cw, $h, $margin) | ForEach-Object { Split-Path $_ -Leaf })
-    $st = $sheets[0][0].S
-    if ($st.LoadedKiss.On) { $tlines += [StickerLayout.Lang]::T('TicketCut', [StickerLayout.Lang]::T('Kiss'), $st.LoadedKiss.Off, $st.LoadedKiss.Smooth) }
-    if ($st.LoadedDie.On) { $tlines += [StickerLayout.Lang]::T('TicketCut', [StickerLayout.Lang]::T('Die'), $st.LoadedDie.Off, $st.LoadedDie.Smooth) }
-    $tlines += [StickerLayout.Lang]::T('TicketGap', $gap, $st.LoadedBleed)
-    $ticket = "$name-ticket.pdf"
-    [StickerLayout.Export]::Ticket("$Out\$ticket", 'A3+', $sheets, $cw, $h, $margin, [string[]]$tlines)
   }
   $ids = @{}; foreach ($s in $designs) { $ids[$s] = $ids.Count }
   $script:scenarios.Add([ordered]@{
     name = $name; cw = $cw; ch = $ch; margin = $margin; gap = $gap; tooBig = $tb; pdf = "$name.pdf"; exportWarnings = @($warn)
     lastSheet = LastSheet $sheets $cw $ch $margin $gap
-    previews = $prev; ticket = $ticket; ticketLines = @($tlines)
+    previews = $prev
     designs = @($designs | ForEach-Object { [ordered]@{
       id = $ids[$_]; name = $_.Name; source = [IO.Path]::GetRelativePath($in, $_.Source); page = $_.Page; copies = $_.Copies; vector = $null -ne $_.Pdf
       artW = $_.ArtW; artH = $_.ArtH; off = $_.Off; W = $_.W; H = $_.H; full = @($_.Full.X, $_.Full.Y, $_.Full.Width, $_.Full.Height)
