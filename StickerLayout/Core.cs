@@ -74,12 +74,10 @@ public class Sticker
     // SVG digambar ulang selama filenya masih sama, supaya tetap tajam pada lebar baru; gambar yang ditautkan SVG hanya terbaca dari folder aslinya.
     // null = baca dari sumbernya (PDF lewat salinan saat dimuat).
     public byte[]? Frozen => Edited ?? (Pdf != null || SvgStamp is { } v && v == Loader.Stamp(Source) ? null : Raster);
-    public bool CanClean => Pdf == null && Group == null; // vektor (PDF/AI/CDR) tidak dirapikan agar warna CMYK tetap utuh; item hasil pisah dirapikan lewat Loader.PartImage
+    public bool CanClean => Pdf == null && Group == null; // vektor (PDF/AI/CDR) tidak dirapikan agar warna CMYK tetap utuh
     // Grup (Jadikan grup, permintaan Yansen 2026-12-07): isi satu lembar dikunci jadi satu desain seukuran lembar, mis. layout A5 yang disusun
     // berulang di A3+. Posisi stiker (mm) relatif terhadap pojok kiri-atas kotak grup. null = desain biasa. Hanya diisi Loader.GroupOf.
     public List<Placed>? Group;
-    // Item hasil Pisah item (2026-11-20): wilayahnya di kotak isi artwork asal (0..1); null = seluruh file. Hanya diisi Loader.Load.
-    public Rect? Part;
     // PDF/AI yang tidak bisa ditempel vektor (halaman diputar, tidak terbaca PDFsharp): ditempel sebagai gambar RGB.
     public bool PdfAsImage => Pdf == null && Path.GetExtension(Source).ToLowerInvariant() is ".pdf" or ".ai";
     // CDR yang dibuka tanpa CorelDRAW (libcdr), atau halaman dari CorelDRAW yang tidak bisa ditempel vektor: ditempel sebagai gambar RGB.
@@ -312,70 +310,18 @@ public static partial class Loader
         {
             // Garis smart select dihitung ulang dari kliknya pada offset dan Halus yang baru (keputusan user 2026-11-08). Bila kliknya tidak lagi
             // mengenai objek, garis lama (diskala) tetap dipakai.
-            var plain = Load(it.Source, it.Page, w, kiss, die, edited: it.Frozen, bleed: bleed, loadedPdf: it.Pdf, border: it.Border, stretchY: sy, heightMm: heightMm, pack: pk, part: it.Part);
+            var plain = Load(it.Source, it.Page, w, kiss, die, edited: it.Frozen, bleed: bleed, loadedPdf: it.Pdf, border: it.Border, stretchY: sy, heightMm: heightMm, pack: pk);
             var (sk, sd, _) = SmartSelect(plain, smart.Objs, smart.Holes, smart.Tol, smart.Eps);
             if (kiss.On && sk.Count > 0) mk = sk;
             if (die.On && sd.Count > 0) md = sd;
         }
         return Load(it.Source, it.Page, w, kiss, die, edited: it.Frozen, bleed: bleed, loadedPdf: it.Pdf,
-            manualKiss: mk, manualDie: md, shape: it.Shape, border: it.Border, dieShape: it.DieShape, stretchY: sy, heightMm: heightMm, smart: smart, pack: pk, part: it.Part);
-    }
-
-    // Pisah item (daftar tugas 2026-11-20): file yang sudah di-layout dipecah menjadi satu desain per item, masing-masing dengan garis potongnya
-    // sendiri, sehingga jarak antar item mengikuti Jarak antar stiker dan offset tidak saling menempel. Item = komponen objek di salinan kecil
-    // artwork (latar transparan, atau warna latar rata dari tepi); komponen yang titik tengahnya di dalam kotak item lain (teks di dalam
-    // lingkaran) ikut item itu. Kosong bila item kurang dari dua.
-    // shortcut: item yang hanya terpisah celah kurang dari ±1 piksel salinan kecil dianggap satu; pisahkan di CorelDRAW bila perlu.
-    public static List<Sticker> SplitItems(Sticker s, Cut kiss, Cut die, double bleed)
-    {
-        var pv = s.Preview;
-        int w = pv.PixelWidth, h = pv.PixelHeight;
-        double pxMm = w / s.ArtW;
-        var obj = ItemMask(pv, (int)Math.Ceiling(PackMinMm2 * pxMm * pxMm), false);
-        var boxes = new List<Int32Rect>();
-        if (obj != null)
-            foreach (var p in Label(obj).Parts.Where(p => p.Value).OrderByDescending(p => p.Cells.Count))
-            {
-                int x0 = p.Cells.Min(c => c.X), y0 = p.Cells.Min(c => c.Y), x1 = p.Cells.Max(c => c.X) + 1, y1 = p.Cells.Max(c => c.Y) + 1;
-                double mx = (x0 + x1) / 2.0, my = (y0 + y1) / 2.0;
-                int at = boxes.FindIndex(b => b.X <= mx && mx < b.X + b.Width && b.Y <= my && my < b.Y + b.Height);
-                if (at < 0) { boxes.Add(new Int32Rect(x0, y0, x1 - x0, y1 - y0)); continue; }
-                var b = boxes[at];
-                int ux = Math.Min(b.X, x0), uy = Math.Min(b.Y, y0);
-                boxes[at] = new Int32Rect(ux, uy, Math.Max(b.X + b.Width, x1) - ux, Math.Max(b.Y + b.Height, y1) - uy);
-            }
-        if (boxes.Count < 2) return [];
-        double mmPerPx = s.WidthMm / s.PxW; // skala asli: mm per piksel gambar penuh
-        return [.. boxes.OrderBy(b => b.Y).ThenBy(b => b.X).Select((b, i) =>
-        {
-            var part = new Rect((b.X - 1.0) / w, (b.Y - 1.0) / h, (b.Width + 2.0) / w, (b.Height + 2.0) / h);
-            var n = Load(s.Source, s.Page, 0, kiss, die, edited: s.Frozen, bleed: bleed, loadedPdf: s.Pdf, border: s.Border, stretchY: s.StretchY,
-                part: part, partMmPerPx: mmPerPx);
-            n.Name = $"{s.Name} #{i + 1}";
-            return n;
-        })];
-    }
-
-    // Kotak isi item hasil Pisah item: dicari ulang hanya di wilayah item (pr relatif terhadap kotak isi bb gambar asal).
-    static Int32Rect? PartBox(byte[] px, int fw, int fh, Int32Rect bb, Rect pr) => ContentBox(px, fw, fh,
-        new Int32Rect(bb.X + (int)Math.Floor(pr.X * bb.Width), bb.Y + (int)Math.Floor(pr.Y * bb.Height), (int)Math.Ceiling(pr.Width * bb.Width), (int)Math.Ceiling(pr.Height * bb.Height)));
-
-    // Gambar untuk Rapikan gambar. Item hasil Pisah item (temuan 2026-11-23: Rapikan sempat dikunci): hanya wilayah item itu, bukan seluruh file
-    // asal. Hasil Rapikan lalu menjadi gambar item itu sendiri.
-    public static byte[] PartImage(Sticker s)
-    {
-        var src = s.Edited ?? s.Raster;
-        if (s.Part is not { } pr) return src;
-        BitmapSource full;
-        using (var ms = new MemoryStream(src)) full = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
-        var (px, fw, fh) = Pixels(full);
-        return ContentBox(px, fw, fh) is { } bb && PartBox(px, fw, fh, bb, pr) is { } r ? Png(new CroppedBitmap(full, r)) : src;
+            manualKiss: mk, manualDie: md, shape: it.Shape, border: it.Border, dieShape: it.DieShape, stretchY: sy, heightMm: heightMm, smart: smart, pack: pk);
     }
 
     public static Sticker Load(string path, int page, double widthMm, Cut kiss, Cut die, bool multiPage = false, byte[]? edited = null, double bleed = 0,
         string? loadedPdf = null, List<Node[]>? manualKiss = null, List<Node[]>? manualDie = null, CutShape shape = CutShape.Auto, Cmyk? border = null,
-        CutShape dieShape = CutShape.Auto, double stretchY = 1, double? heightMm = null, SmartPick? smart = null, bool pack = false,
-        Rect? part = null, double partMmPerPx = 0)
+        CutShape dieShape = CutShape.Auto, double stretchY = 1, double? heightMm = null, SmartPick? smart = null, bool pack = false)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
         var s = new Sticker { Source = path, Page = page, Name = Path.GetFileName(path) + (multiPage ? $" p{page + 1}" : "") };
@@ -422,13 +368,6 @@ public static partial class Loader
 
         var (px, fw, fh) = Pixels(full);
         var bb = ContentBox(px, fw, fh) ?? throw new InvalidOperationException(Lang.T("Empty"));
-        if (part is { } pr)
-        {
-            // Item hasil Pisah item: skala asli dipakai saat item baru dipisah.
-            bb = PartBox(px, fw, fh, bb, pr) ?? throw new InvalidOperationException(Lang.T("Empty"));
-            if (partMmPerPx > 0) widthMm = bb.Width * partMmPerPx;
-        }
-        s.Part = part;
         var crop = new CroppedBitmap(full, bb);
         crop.Freeze();
         s.PxW = bb.Width;
@@ -775,13 +714,11 @@ public static partial class Loader
     // dan garis mengelilingi kotak gambar. Latar dibuang operator lewat Rapikan atau editor garis potong (masukan leader 2026-10-21).
     static bool Fg(byte[] px, int i) => px[i * 4 + 3] > 16;
 
-    static Int32Rect? ContentBox(byte[] px, int w, int h, Int32Rect? within = null)
+    static Int32Rect? ContentBox(byte[] px, int w, int h)
     {
-        var r = within ?? new Int32Rect(0, 0, w, h);
-        int xa = Math.Max(0, r.X), ya = Math.Max(0, r.Y), xb = Math.Min(w, r.X + r.Width), yb = Math.Min(h, r.Y + r.Height);
         int x0 = w, y0 = h, x1 = -1, y1 = -1;
-        for (int y = ya; y < yb; y++)
-            for (int x = xa; x < xb; x++)
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
                 if (Fg(px, y * w + x)) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
         return x1 < 0 ? null : new Int32Rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     }
@@ -801,7 +738,7 @@ public static partial class Loader
     public const double PackMinMm2 = 4;
     public const double MaxSideMm = 2000; // sisi artwork terbesar; angka yang sama ada di teks TooBigMm
     static bool[,] PackObjects(BitmapSource small) =>
-        ItemMask(small, (int)Math.Ceiling(PackMinMm2 * PxMm * PxMm), true) ?? throw new InvalidOperationException(Lang.T("PackNoObjects"));
+        ItemMask(small, (int)Math.Ceiling(PackMinMm2 * PxMm * PxMm)) ?? throw new InvalidOperationException(Lang.T("PackNoObjects"));
 
     // Garis kiss stickerpack per stiker (uji UI 2026-11-22: stiker berjarak ±2 mm dengan offset 1 mm dan Halus 1 mm menyatu jadi satu garis).
     // Stiker = komponen objek yang sudah diisi, jadi objek di dalam lubang stiker lain ikut stiker itu. Tiap stiker mendapat offset dan Halus
@@ -845,9 +782,9 @@ public static partial class Loader
         return res;
     }
 
-    // Objek = piksel pekat yang warnanya beda dari latar (sama dengan Fg/Silhouette untuk piksel pekat). Tanpa tepi pekat (latar transparan) semua
-    // piksel pekat dihitung objek, kecuali needBg (stickerpack wajib punya latar). Komponen lebih kecil dari minCells dibuang. null = tidak ada objek.
-    static bool[,]? ItemMask(BitmapSource b, int minCells, bool needBg)
+    // Objek = piksel pekat yang warnanya beda dari latar (sama dengan Fg/Silhouette untuk piksel pekat). Stickerpack wajib punya latar: tanpa tepi
+    // pekat (latar transparan) hasilnya null. Komponen lebih kecil dari minCells dibuang. null = tidak ada objek.
+    static bool[,]? ItemMask(BitmapSource b, int minCells)
     {
         var (px, w, h) = Pixels(b);
         // Latar berwarna hanya bila sebagian besar tepi gambar pekat; item di latar transparan juga menyentuh tepi kotak isi, tetapi hanya di beberapa titik.
@@ -856,13 +793,13 @@ public static partial class Loader
         for (int x = 0; x < w; x++) { Count(x, 0); Count(x, h - 1); }
         for (int y = 1; y < h - 1; y++) { Count(0, y); Count(w - 1, y); }
         var bg = solid * 2 > edge ? CleanImage.BorderColor(px, w, h, i => !Fg(px, i)) : null;
-        if (bg == null && needBg) return null;
+        if (bg is not { } c) return null;
         var obj = new bool[w, h];
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 int i = (y * w + x) * 4;
-                obj[x, y] = Fg(px, y * w + x) && (bg is not { } c || Math.Max(Math.Abs(px[i] - c.B), Math.Max(Math.Abs(px[i + 1] - c.G), Math.Abs(px[i + 2] - c.R))) > 32);
+                obj[x, y] = Fg(px, y * w + x) && Math.Max(Math.Abs(px[i] - c.B), Math.Max(Math.Abs(px[i + 1] - c.G), Math.Abs(px[i + 2] - c.R))) > 32;
             }
         bool any = false;
         foreach (var p in Label(obj).Parts.Where(p => p.Value))
@@ -1088,6 +1025,7 @@ public static class Corel
     // 1 = error lain (pesan di stderr).
     public static int Worker(string cdr, string pdf)
     {
+        if (!OperatingSystem.IsWindows()) return 2; // COM hanya ada di Windows; analyzer CA1416 di IDE tidak melihat TFM -windows
         var t = Type.GetTypeFromProgID("CorelDRAW.Application");
         if (t == null) return 2;
         try

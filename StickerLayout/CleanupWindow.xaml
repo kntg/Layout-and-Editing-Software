@@ -76,8 +76,7 @@
         </Border>
 
         <Canvas x:Name="Board" Background="{StaticResource Ink0}" ClipToBounds="True" Cursor="Cross" SizeChanged="Board_Size"
-                MouseLeftButtonDown="View_Down" MouseLeftButtonUp="View_Up" PreviewMouseWheel="View_Wheel"
-                MouseRightButtonDown="View_PanDown" MouseMove="View_PanMove" MouseRightButtonUp="View_PanUp">
+                MouseLeftButtonDown="View_Down" MouseLeftButtonUp="View_Up" MouseMove="View_Move">
             <Rectangle x:Name="ViewBg" Fill="{StaticResource Checker}"/>
             <Image x:Name="View" Stretch="Fill" AutomationProperties.Name="{DynamicResource CleanClick}"/>
             <Rectangle x:Name="CropRect" Stroke="{StaticResource Dim}" StrokeThickness="1" StrokeDashArray="4 3" Visibility="Collapsed" IsHitTestVisible="False"/>

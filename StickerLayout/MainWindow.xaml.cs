@@ -436,7 +436,7 @@ public partial class MainWindow : Window
         if (Locked(it)) return;
         if (!it.CanClean) { Redraw(Lang.T("CleanVector")); return; }
         if (!CutsValid()) return;
-        var w = new CleanupWindow(Loader.PartImage(it), it.Name) { Owner = this };
+        var w = new CleanupWindow(it.Edited ?? it.Raster, it.Name) { Owner = this };
         FitWorkArea(w);
 
         bool ok = w.ShowDialog() == true && w.Result != null;
@@ -447,7 +447,6 @@ public partial class MainWindow : Window
         try
         {
             var cuts = CutsOf(it);
-            // Hasil Rapikan sudah berupa gambar item sendiri, jadi item hasil pisah menjadi desain mandiri (tanpa Part).
             Replace(it, Loader.Load(it.Source, it.Page, it.WidthMm, cuts.Kiss, cuts.Die, edited: result, bleed: BleedMm, shape: it.Shape, border: it.Border, dieShape: it.DieShape,
                 stretchY: it.StretchY, pack: it.Pack));
         }
@@ -480,7 +479,7 @@ public partial class MainWindow : Window
         try
         {
             // Garis otomatis pada pengaturan sekarang: dasar garis baru, bentuk preset, slider Simplify, dan Reset otomatis.
-            var auto = Loader.Load(it.Source, it.Page, it.WidthMm, cuts.Kiss, cuts.Die, edited: it.Frozen, loadedPdf: it.Pdf, stretchY: it.StretchY, pack: it.Pack, part: it.Part);
+            var auto = Loader.Load(it.Source, it.Page, it.WidthMm, cuts.Kiss, cuts.Die, edited: it.Frozen, loadedPdf: it.Pdf, stretchY: it.StretchY, pack: it.Pack);
             w = new CutEditWindow(auto, Curves.Scale(it.ManualKiss, k), Curves.Scale(it.ManualDie, k), it.Shape, it.Name, it.Border, it.DieShape, it.Smart?.Scale(k, k)) { Owner = this };
             FitWorkArea(w);
         }
@@ -494,7 +493,7 @@ public partial class MainWindow : Window
         try
         {
             Replace(it, Loader.Load(it.Source, it.Page, it.WidthMm, cuts.Kiss, cuts.Die, edited: it.Frozen, bleed: BleedMm, loadedPdf: it.Pdf,
-                manualKiss: mk, manualDie: md, shape: shape, border: border, dieShape: dieShape, stretchY: it.StretchY, smart: smart, pack: it.Pack, part: it.Part));
+                manualKiss: mk, manualDie: md, shape: shape, border: border, dieShape: dieShape, stretchY: it.StretchY, smart: smart, pack: it.Pack));
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, App.Brand); return; }
         Arrange();

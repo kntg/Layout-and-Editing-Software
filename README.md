@@ -171,7 +171,7 @@ Buka lewat **Lainnya** (ikon titik tiga) di baris desain, lalu **Edit garis poto
 | "Tidak ada tempat di kanan atau bawah stiker ini…" | Salinan stiker tidak muat di lembar ini. Hapus stiker lain, atau pakai Duplikat di judul lembar untuk lembar baru. |
 | "… tidak bisa dipakai. Isi angka dari … sampai …" | Ada kotak angka yang salah ketik, di bawah batasnya, atau terlalu besar. Betulkan angkanya; kursor sudah ada di kotak itu. |
 | "Offset + Halus kiss atau die, dan bleed, paling besar 50 mm…" | Kemungkinan salah ketik (200 untuk 2,0). Betulkan angkanya. |
-| "… tidak ditemukan dua item terpisah atau lebih…" | Pisah item tidak menemukan item. Untuk gambar tanpa transparansi, hapus latar dulu lewat Rapikan gambar. |
+| "Hanya satu item ditemukan…" | Pisah item tidak menemukan dua item terpisah atau lebih. Item harus punya jarak latar di antaranya. Untuk gambar dengan latar yang tidak rata, hapus latar dulu lewat Rapikan gambar. |
 | "File tidak bisa disimpan…" | File tujuan sedang dibuka di program lain, disk penuh, atau folder tidak boleh ditulis. Tutup filenya atau pilih tempat lain, lalu coba lagi. |
 | "… desain resolusi rendah" | Di bawah 150 dpi pada lebar itu. Minta file asli ke customer, atau perkecil desainnya. |
 | "… PDF ditempel sebagai gambar (halaman diputar atau tidak terbaca)" | PDF dicetak sebagai gambar, bukan vektor. Periksa ketajaman dan warnanya sebelum cetak. |
@@ -315,7 +315,7 @@ Hasilnya `publish\Printech-win-x64.zip`, berisi folder `Printech`. Folder `publi
 | `StickerLayout/Curves.cs`, `Shapes.cs`, `SmartSelect.cs` | Titik garis potong (lurus/kurva), preset bentuk dan desain kotak, smart select |
 | `StickerLayout/Export.cs`, `ExportSvg.cs`, `ExportWindow.xaml(.cs)`, `Pdfium.cs` | Export PDF, preview JPG, export SVG, dialog Export; membuka PDF/AI |
 | `StickerLayout/Cleanup.cs` | Rapikan gambar (hapus latar, penghapus klik, kikis tepi) |
-| `StickerLayout/MainWindow.*`, `CutEditWindow.*`, `CleanupWindow.*`, `RulerControl.cs`, `Theme.xaml` | Tampilan: jendela utama, editor garis potong, jendela Rapikan, penggaris, tema |
+| `StickerLayout/MainWindow.*`, `CutEditWindow.*`, `CleanupWindow.*`, `BoardView.cs`, `RulerControl.cs`, `Theme.xaml` | Tampilan: jendela utama, editor garis potong, jendela Rapikan, zoom dan geser papan kedua editor, penggaris, tema |
 | `StickerLayout/Strings.cs` | Teks tampilan dalam bahasa Indonesia dan English |
 | `StickerLayout/SelfCheck.cs` | Pemeriksaan otomatis bawaan (`StickerLayout.exe --selfcheck <folder>`) |
 | `samples/` | File contoh, termasuk `cdr-libreoffice-fdo65220.cdr` (contoh uji CDR dari repo LibreOffice, MPL-2.0). Pemeriksaan otomatis juga menulis hasilnya di sini; hasil itu tidak ikut git |

@@ -20,6 +20,7 @@ public partial class CleanupWindow : Window
     public CleanupWindow(byte[] image, string name)
     {
         InitializeComponent();
+        boardView = new BoardView(Board, Layout);
         Title = Lang.T("CleanTitle", name);
         img = new CleanImage(image);
         double k = Math.Min(1, (double)ViewMax / Math.Max(img.W, img.H));
@@ -166,23 +167,18 @@ public partial class CleanupWindow : Window
         DialogResult = Result != null;
     }
 
-    // Tata letak gambar seperti editor garis potong: pas-papan × zoom, dipusatkan + geseran panX/panY. Piksel gambar = (layar - o) / scale.
-    double userZoom = 1, scale = 1, ox, oy, panX, panY;
-    Point panFrom;
-    bool panning;
+    // Zoom dan geser papan sama dengan editor garis potong (BoardView). Piksel gambar = (layar - o) / scale.
+    readonly BoardView boardView;
+    double scale => boardView.Scale;
+    double ox => boardView.Ox;
+    double oy => boardView.Oy;
 
     void Board_Size(object s, SizeChangedEventArgs e) => Layout();
 
     void Layout()
     {
         if (img == null) return;
-        double pad = 28, fit = Math.Max(1e-3, Math.Min((Board.ActualWidth - 2 * pad) / img.W, (Board.ActualHeight - 2 * pad) / img.H));
-        scale = fit * userZoom;
-        // Batasi geseran: gambar tidak boleh ditarik keluar dari papan.
-        panX = Clamp1(panX, img.W * scale, Board.ActualWidth);
-        panY = Clamp1(panY, img.H * scale, Board.ActualHeight);
-        ox = (Board.ActualWidth - img.W * scale) / 2 + panX;
-        oy = (Board.ActualHeight - img.H * scale) / 2 + panY;
+        boardView.Fit(img.W, img.H);
         Place(ViewBg); Place(View);
         ShowCrop(); // bingkai crop ikut zoom dan geser
     }
@@ -195,23 +191,10 @@ public partial class CleanupWindow : Window
         e.Height = Math.Max(0, img.H * scale);
     }
 
-    // Geseran maksimum satu sumbu: setengah selisih ukuran gambar dan papan, plus margin supaya tepi gambar berhenti sebelum tepi papan.
-    static double Clamp1(double pan, double content, double board)
+    // Bingkai crop mengikuti kursor; saat menggeser gambar (klik kanan seret, diurus BoardView) tidak berlaku.
+    void View_Move(object s, MouseEventArgs e)
     {
-        double max = Math.Max(0, (content - board) / 2) + 28;
-        return Math.Clamp(pan, -max, max);
-    }
-
-    // Klik kanan tahan + seret: geser gambar (kiri tetap untuk hapus).
-    void View_PanDown(object s, MouseButtonEventArgs e)
-    {
-        panFrom = e.GetPosition(Board);
-        panning = Board.CaptureMouse();
-    }
-
-    void View_PanMove(object s, MouseEventArgs e)
-    {
-        if (CropBox.IsChecked == true && !panning)
+        if (CropBox.IsChecked == true && !boardView.Panning)
         {
             var q = e.GetPosition(Board);
             if (cropEdges != 0 && e.LeftButton != MouseButtonState.Pressed) { cropEdges = 0; Board.ReleaseMouseCapture(); } // tombol dilepas di luar jendela
@@ -227,35 +210,7 @@ public partial class CleanupWindow : Window
             crop = new Rect(new Point(l, t), new Point(r, b));
             CropApply.IsEnabled = crop.Width < img.W || crop.Height < img.H;
             ShowCrop();
-            return;
         }
-        if (!panning) return;
-        var p = e.GetPosition(Board);
-        panX += p.X - panFrom.X;
-        panY += p.Y - panFrom.Y;
-        panFrom = p;
-        Layout();
-    }
-
-    void View_PanUp(object s, MouseButtonEventArgs e)
-    {
-        if (!panning) return;
-        Board.ReleaseMouseCapture();
-        panning = false;
-    }
-
-    // Ctrl+scroll: zoom 1x–8x, titik di bawah kursor tetap.
-    void View_Wheel(object s, MouseWheelEventArgs e)
-    {
-        if (Keyboard.Modifiers != ModifierKeys.Control) return;
-        var p = e.GetPosition(Board);
-        double px = (p.X - ox) / scale, py = (p.Y - oy) / scale; // piksel gambar di bawah kursor
-        userZoom = Math.Clamp(userZoom * (e.Delta > 0 ? 1.1 : 1 / 1.1), 1, 8);
-        Layout();
-        panX += p.X - (ox + px * scale); // jaga titik itu tetap di bawah kursor
-        panY += p.Y - (oy + py * scale);
-        Layout();
-        e.Handled = true;
     }
 
     void Window_KeyDown(object s, KeyEventArgs e)

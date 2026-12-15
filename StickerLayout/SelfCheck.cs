@@ -711,6 +711,28 @@ public static class SelfCheck
             Check(bPick, $"pipet warna border: dari cincin oranye {pickedBorder?.ToString() ?? "tidak ada"}, sesudah klik area transparan {bEd.Border?.ToString() ?? "tidak ada"}; "
                 + $"merah {Cmyk.FromRgb(Colors.Red)}, biru 30/144/255 kembali jadi {dodger}");
             bEd.SetBorder(null);
+            // Papan zoom dan geser (Rapikan dan Edit garis potong, BoardView): zoom menjaga titik isi di bawah kursor, paling besar 8x, dan geseran
+            // berhenti saat tepi isi 28 px dari tepi papan. Papan 400 x 300 px, isi 120 x 80.
+            var bvBoard = new System.Windows.Controls.Canvas { Width = 400, Height = 300 };
+            bvBoard.Measure(new Size(400, 300));
+            bvBoard.Arrange(new Rect(0, 0, 400, 300));
+            BoardView? bv = null;
+            bv = new BoardView(bvBoard, () => bv!.Fit(120, 80));
+            bv.Fit(120, 80);
+            Point bvAt = new(300, 100);
+            double bvFit = bv.Scale, bvCx = (bvAt.X - bv.Ox) / bv.Scale, bvCy = (bvAt.Y - bv.Oy) / bv.Scale; // titik isi di bawah kursor
+            bv.Zoom(bvAt, true);
+            bool bvKeep = Near(bv.Ox + bvCx * bv.Scale, bvAt.X, 1e-6) && Near(bv.Oy + bvCy * bv.Scale, bvAt.Y, 1e-6) && Near(bv.Scale, bvFit * 1.1, 1e-6);
+            for (int i = 0; i < 40; i++) bv.Zoom(bvAt, true);
+            double bvMax = bv.Scale;
+            bv.Pan(new Vector(1e6, 1e6));
+            double bvLeft = bv.Ox;
+            bv.Pan(new Vector(-2e6, -2e6));
+            double bvRight = bv.Ox + 120 * bv.Scale;
+            for (int i = 0; i < 80; i++) bv.Zoom(bvAt, false);
+            Check(bvKeep && Near(bvMax, bvFit * 8, 1e-6) && Near(bvLeft, 28, 1e-6) && Near(bvRight, 372, 1e-6) && Near(bv.Scale, bvFit, 1e-6),
+                $"papan zoom dan geser: titik di bawah kursor tetap {bvKeep}, zoom paling besar {bvMax / bvFit:F2}x (harapan 8), tepi isi sesudah digeser sejauh mungkin "
+                + $"{bvLeft:F1} dan {bvRight:F1} px (harapan 28 dan 372), zoom keluar kembali {bv.Scale / bvFit:F2}x (harapan 1)");
             // Ujung tajam: border dan bleed menjorok sejauh e ke segala arah (sambungan bulat), tanpa lonjakan miter di ujung
             // (sebelumnya ujung bintang 2,26 mm dan segitiga 2,00 mm untuk e = 1 mm). Batas luar = batas garis kiss + e di keempat sisi.
             static double Over(Geometry outer, Geometry inner)
@@ -795,15 +817,14 @@ public static class SelfCheck
                 && t20C1b.Right <= t20C1.W && t20C1b.Bottom <= t20C1.H;
             // A3: 3 lingkaran terpisah di latar transparan (konten 840 px = 90 mm) -> 3 item seukuran aslinya; item bisa diubah ukurannya.
             var t20Img = Loader.Png(Draw(dc => { foreach (var x in new[] { 150.0, 450, 750 }) dc.DrawEllipse(Brushes.SeaGreen, null, new Point(x, 150), 120, 120); }, 900, 300));
-            var t20Items = Loader.SplitItems(Loader.Load("layout.png", 0, 90, kiss, die, edited: t20Img), kiss, die, 0);
+            var t20Parts = Loader.Split(Loader.Load("layout.png", 0, 90, kiss, die, edited: t20Img));
+            var t20Items = t20Parts.Select(p => Loader.Load("layout.png", 0, p.WidthMm, kiss, die, edited: p.Png)).ToList(); // seperti SplitItem di jendela utama
             double t20Want = 240.0 * 90 / 840;
             var t20Big = t20Items.Count == 3 ? Loader.Reload(t20Items[1], kiss, die, 0, 48) : null;
-            bool t20Split = t20Items.Count == 3 && t20Items.All(t => Math.Abs(t.ArtW - t20Want) < 0.6 && t.Part != null) && t20Items[0].Name.EndsWith("#1")
+            // Posisi asal item (At) dipakai SplitItem untuk menaruh item di tempat semula; item hasil pisah bisa dirapikan (temuan 2026-11-23).
+            bool t20Split = t20Items.Count == 3 && t20Items.All(t => Math.Abs(t.ArtW - t20Want) < 0.6 && t.CanClean)
+                && Math.Abs(t20Parts[0].At.X) < 0.01 && Math.Abs(t20Parts[2].At.X - 600.0 * 90 / 840) < 0.6 && Math.Abs(t20Parts[2].At.Y) < 0.6
                 && t20Big != null && Math.Abs(t20Big.ArtW - 48) < 0.01 && Math.Abs(t20Big.ArtH - 48) < 0.6;
-            // Item hasil pisah bisa dirapikan (temuan 2026-11-23): Rapikan menerima gambar item itu saja, dan hasilnya desain mandiri seukuran item.
-            var t20Part = t20Items.Count == 3 ? Loader.Load("layout.png", 0, t20Items[0].WidthMm, kiss, die, edited: Loader.PartImage(t20Items[0])) : null;
-            t20Split &= t20Part != null && t20Items[0].CanClean && t20Part.Part == null && t20Part.PxW == t20Items[0].PxW
-                && Math.Abs(t20Part.ArtH - t20Items[0].ArtH) < 0.05;
             // A4: garis cross 2 x 2 kotak. Cross 1 (celah 1 mm): 3 garis tegak + 3 mendatar. Cross 2 (celah 4 mm): 4 + 4.
             var t20Rect = Loader.Load("pack.png", 0, 120, new Cut(true, 0, 0), none, edited: packImg);
             var t20Ob = t20Rect.Outer.Bounds;
@@ -848,7 +869,7 @@ public static class SelfCheck
             Units.Index = 0;
             Check(t20Box && t20Split && t20Cross && t20Unit, $"daftar tugas 2026-11-20: kotak garis manual {t20C1.W}x{t20C1.H} mm {t20Box}; pisah item {t20Items.Count} item "
                 + $"({string.Join(", ", t20Items.Select(t => $"{t.ArtW:F2}"))} mm, harapan {t20Want:F2}), ubah ukuran {t20Big?.ArtW:F2} mm {t20Split}; "
-                + $"rapikan item {t20Part?.PxW} px (item {t20Items.FirstOrDefault()?.PxW}); cross tunggal {t20One.Count} garis, ganda {t20Two.Count} garis, "
+                + $"posisi asal {string.Join(", ", t20Parts.Select(p => $"{p.At.X:F2}"))} mm; cross tunggal {t20One.Count} garis, ganda {t20Two.Count} garis, "
                 + $"tembus/sisi tanpa garis: campur tunggal {t20MixOne}, ganda {t20MixTwo}, Hemat {t20Hemat.Count} pcs ({t20Hemat.Count(p => p.Rot % 180 != 0)} diputar) "
                 + $"{t20HematFault} {t20Cross}; satuan {t20Unit}");
 
