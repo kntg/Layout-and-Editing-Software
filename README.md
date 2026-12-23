@@ -58,7 +58,9 @@ Isi README ini:
    - **Urungkan / Ulangi:** Ctrl+Z / Ctrl+Y, sampai 30 langkah.
 6. **Simpan proyek** bila pekerjaan akan dilanjutkan nanti: menu File > **Simpan proyek** (Ctrl+S) atau **Simpan proyek sebagai…** (Ctrl+Shift+S).
    - File `.printech` berisi artwork, daftar desain, garis potong, susunan lembar, dan pengaturan panel. File desain aslinya boleh dipindah atau dihapus sesudahnya.
-   - Langkah Urungkan tidak ikut tersimpan. Tidak ada simpan otomatis.
+   - Langkah Urungkan tidak ikut tersimpan.
+   - **Pemulihan sesudah crash:** setiap 30 detik, perubahan yang belum disimpan disalin otomatis. Bila Printech berhenti tidak wajar (crash, mati listrik), saat dibuka lagi tanpa file muncul tawaran melanjutkan pekerjaan itu. Yang hilang paling banyak sekitar 30 detik terakhir. Salinan ini tidak menggantikan Simpan proyek: setelah pekerjaan disimpan atau aplikasi ditutup biasa, salinannya dihapus.
+   - **Lanjutkan proyek terakhir** di halaman sambutan membuka proyek yang terakhir disimpan atau dibuka.
    - Menutup aplikasi atau membuka proyek lain saat ada perubahan yang belum disimpan memunculkan pertanyaan Ya / Tidak / Batal.
 7. **Export.**
    - Tombol **Export…** (Ctrl+E, atau menu File) membuka dialog Export. Pilih format, isi file, lembar, dan tanda registrasi, lalu klik Export dan pilih lokasi simpan. Ctrl+Shift+E membuka dialog dengan JPG terpilih.
@@ -181,6 +183,8 @@ Buka lewat **Lainnya** (ikon titik tiga) di baris desain, lalu **Edit garis poto
 | "Hanya satu item ditemukan…" | Pisah item tidak menemukan dua item terpisah atau lebih. Item harus punya jarak latar di antaranya. Untuk gambar dengan latar yang tidak rata, hapus latar dulu lewat Rapikan gambar. |
 | "File tidak bisa disimpan…" | File tujuan sedang dibuka di program lain, disk penuh, atau folder tidak boleh ditulis. Tutup filenya atau pilih tempat lain, lalu coba lagi. |
 | "Perubahan terakhir belum disimpan ke file proyek…" | Ya menyimpan dulu, Tidak membuang perubahan, Batal kembali ke pekerjaan. |
+| "Printech berhenti sebelum pekerjaan terakhir disimpan…" | Ya membuka salinan otomatisnya; simpan dengan Ctrl+S sesudah itu. Tidak menghapus salinan itu. |
+| "Salinan otomatis gagal ditulis…" | Biasanya disk penuh. Simpan proyek dengan Ctrl+S, lalu kosongkan ruang disk. |
 | "File proyek rusak atau bukan proyek Printech." | File `.printech` tidak utuh. Pakai salinan lain; pekerjaan yang sedang terbuka tidak berubah. |
 | "Proyek ini dibuat dengan versi Printech yang lebih baru…" | Perbarui Printech di PC ini, lalu buka lagi. |
 | "… desain resolusi rendah" | Di bawah 150 dpi pada lebar itu. Minta file asli ke customer, atau perkecil desainnya. |
@@ -324,7 +328,7 @@ Hasilnya `publish\Printech-win-x64.zip`, berisi folder `Printech`. Folder `publi
 | `StickerLayout/libcdr/` | Alat libcdr dari MSYS2 untuk membuka CDR tanpa CorelDRAW, beserta DLL dan teks lisensinya. Asal, versi, dan sidik SHA256-nya ada di `SUMBER.txt` |
 | `StickerLayout/Curves.cs`, `Shapes.cs`, `SmartSelect.cs` | Titik garis potong (lurus/kurva), preset bentuk dan desain kotak, smart select |
 | `StickerLayout/Export.cs`, `ExportSvg.cs`, `ExportWindow.xaml(.cs)`, `Pdfium.cs` | Export PDF, preview JPG, export SVG, dialog Export; membuka PDF/AI |
-| `StickerLayout/ProjectFile.cs` | Simpan dan buka file proyek `.printech` (zip berisi `project.json` dan artwork) |
+| `StickerLayout/ProjectFile.cs` | Simpan dan buka file proyek `.printech` (zip berisi `project.json` dan artwork), dan sesi untuk pemulihan sesudah crash |
 | `StickerLayout/Cleanup.cs` | Rapikan gambar (hapus latar, penghapus klik, kikis tepi) |
 | `StickerLayout/MainWindow.*`, `CutEditWindow.*`, `CleanupWindow.*`, `BoardView.cs`, `RulerControl.cs`, `Theme.xaml` | Tampilan: jendela utama, editor garis potong, jendela Rapikan, zoom dan geser papan kedua editor, penggaris, tema |
 | `StickerLayout/Strings.cs` | Teks tampilan dalam bahasa Indonesia dan English |

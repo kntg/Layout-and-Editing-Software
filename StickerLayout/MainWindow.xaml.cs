@@ -344,7 +344,54 @@ public partial class MainWindow : Window
     string? projectPath;
     (Doc Doc, int Cross, string CrossMm)? onDisk; // keadaan saat terakhir disimpan atau dibuka
 
-    bool Dirty => onDisk is { } o ? !Same(o.Doc, Capture()) || o.Cross != CrossBox.SelectedIndex || o.CrossMm != CrossMmBox.Text : items.Count > 0;
+    (Doc Doc, int Cross, string CrossMm) State() => (Capture(), CrossBox.SelectedIndex, CrossMmBox.Text);
+    bool Unchanged((Doc Doc, int Cross, string CrossMm) o) => Same(o.Doc, Capture()) && o.Cross == CrossBox.SelectedIndex && o.CrossMm == CrossMmBox.Text;
+    bool Dirty => onDisk is { } o ? !Unchanged(o) : items.Count > 0;
+    Project ToProject(string? origin = null) =>
+        new(Units.Index, CrossBox.SelectedIndex, CrossMmBox.Text, Settings(), sheetW, sheetH, tooBig, [.. items], sheets, origin);
+
+    // ---- Sesi: salinan otomatis untuk pemulihan sesudah crash (Session) ----
+    // shortcut: seluruh artwork ditulis ulang tiap kali ada perubahan; tulis hanya yang berubah bila proyek ratusan MB terasa berat.
+    static readonly TimeSpan SessionEvery = TimeSpan.FromSeconds(30);
+    readonly DispatcherTimer sessionTimer = new() { Interval = SessionEvery };
+    (Doc Doc, int Cross, string CrossMm)? inSession; // keadaan yang sudah ada di file sesi
+    Task? sessionWrite;
+
+    async void KeepSession(object? s, EventArgs e)
+    {
+        if (loading || sessionWrite is { IsCompleted: false }) return;
+        if (!Dirty) { if (inSession != null) DropSession(); return; }
+        if (inSession is { } o && Unchanged(o)) return;
+        inSession = State();
+        try { await (sessionWrite = Task.Run(Session.Prepare(ToProject(projectPath)))); }
+        catch (Exception) { inSession = null; Status.Text = Lang.T("SessionFail"); } // dicoba lagi di putaran berikutnya
+    }
+
+    void DropSession()
+    {
+        try { sessionWrite?.Wait(); } catch (AggregateException) { } // penulisan yang masih jalan tidak boleh memunculkan lagi file yang dihapus
+        inSession = null;
+        Session.Drop();
+    }
+
+    // Saat aplikasi dibuka: pekerjaan dari Printech yang berhenti tidak wajar ditawarkan kembali.
+    void RecoverSession()
+    {
+        if (Session.Claim() is not { } file) return;
+        var when = File.GetLastWriteTime(file);
+        if (MessageBox.Show(this, Lang.T("Recover", when), App.Brand, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Session.Drop(); return; }
+        if (ReadProject(file) is not { } p) { Session.Release(); return; }
+        ShowProject(p);
+        inSession = State();
+        // Belum tersimpan (onDisk kosong). Ctrl+S menulis ke proyek asalnya, kecuali proyek itu sudah diubah sesudah sesi ini.
+        if (p.Origin is { } origin && File.Exists(origin) && File.GetLastWriteTime(origin) <= when) SetPath(origin);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (sessionTimer.IsEnabled) { sessionTimer.Stop(); DropSession(); }
+        base.OnClosed(e);
+    }
 
     void OpenProject_Click(object s, RoutedEventArgs e)
     {
@@ -379,7 +426,7 @@ public partial class MainWindow : Window
     bool WriteProject(string path)
     {
         Mouse.OverrideCursor = Cursors.Wait;
-        try { ProjectFile.Save(path, new Project(Units.Index, CrossBox.SelectedIndex, CrossMmBox.Text, Settings(), sheetW, sheetH, tooBig, [.. items], sheets)); }
+        try { ProjectFile.Save(path, ToProject()); }
         catch (Exception ex) { MessageBox.Show(SaveFail(ex), App.Brand); return false; }
         finally { Mouse.OverrideCursor = null; }
         OnDisk(path);
@@ -389,8 +436,15 @@ public partial class MainWindow : Window
 
     void OnDisk(string path)
     {
+        SetPath(path);
+        onDisk = State();
+        Session.LastProject = path;
+        DropSession();
+    }
+
+    void SetPath(string path)
+    {
         projectPath = path;
-        onDisk = (Capture(), CrossBox.SelectedIndex, CrossMmBox.Text);
         Title = $"{Path.GetFileNameWithoutExtension(path)} — {App.Brand}";
     }
 
@@ -413,15 +467,24 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
-    bool OpenProject(string path)
+    internal bool OpenProject(string path)
     {
-        if (loading || !KeepWork()) return false;
-        Mouse.OverrideCursor = Cursors.Wait;
-        Project p;
-        try { p = ProjectFile.Load(path); }
-        catch (Exception ex) { MessageBox.Show($"{Path.GetFileName(path)}: {ex.Message}", Lang.T("LoadFail")); return false; }
-        finally { Mouse.OverrideCursor = null; }
+        if (loading || !KeepWork() || ReadProject(path) is not { } p) return false;
+        ShowProject(p);
+        OnDisk(path);
+        return true;
+    }
 
+    static Project? ReadProject(string path)
+    {
+        Mouse.OverrideCursor = Cursors.Wait;
+        try { return ProjectFile.Load(path); }
+        catch (Exception ex) { MessageBox.Show($"{Path.GetFileName(path)}: {ex.Message}", Lang.T("LoadFail")); return null; }
+        finally { Mouse.OverrideCursor = null; }
+    }
+
+    void ShowProject(Project p)
+    {
         Units.Index = p.Unit;
         foreach (var m in UnitMenu.Items.OfType<MenuItem>()) m.IsChecked = (string)m.Tag == $"{p.Unit}";
         Lang.Apply(Lang.Code); // label "(mm)" di panel
@@ -436,11 +499,9 @@ public partial class MainWindow : Window
         redo.Clear();
         (clip, clipSheet, selSheet) = ([], -1, 0);
         saved = Capture();
-        OnDisk(path);
         View.UpdateLayout();
         Fit();
         FreeMemory();
-        return true;
     }
 
     void DropEmpty()
@@ -997,6 +1058,9 @@ public partial class MainWindow : Window
         ShowHome(startFiles.Length == 0);
 
         if (startFiles.Length > 0) AddFiles(startFiles);
+        else RecoverSession();
+        sessionTimer.Tick += KeepSession;
+        sessionTimer.Start();
     }
 
     // ---- File: drag & drop ----

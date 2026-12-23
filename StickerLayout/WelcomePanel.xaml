@@ -80,6 +80,14 @@
                             HorizontalAlignment="Center" Margin="0,10,0,0" TextAlignment="Center"/>
                 </StackPanel>
             </Border>
+
+            <!-- Proyek yang terakhir disimpan atau dibuka; tersembunyi bila tidak ada -->
+            <Button x:Name="BtnContinue" Style="{StaticResource Ghost}" HorizontalAlignment="Center" Margin="0,20,0,0" Padding="12,8" Visibility="Collapsed" Click="BtnContinue_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{DynamicResource Continue}" FontSize="14"/>
+                    <TextBlock x:Name="LastName" FontSize="14" Foreground="{StaticResource Accent}" Margin="6,0,0,0" MaxWidth="400" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
         </StackPanel>
     </Grid>
 </UserControl>

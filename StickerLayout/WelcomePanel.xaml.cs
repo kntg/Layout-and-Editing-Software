@@ -10,7 +10,13 @@ public partial class WelcomePanel : UserControl
     public WelcomePanel()
     {
         InitializeComponent();
+        if (Session.LastProject is not { } last) return;
+        BtnContinue.Tag = BtnContinue.ToolTip = last;
+        LastName.Text = System.IO.Path.GetFileNameWithoutExtension(last);
+        BtnContinue.Visibility = Visibility.Visible;
     }
+
+    private void BtnContinue_Click(object sender, RoutedEventArgs e) => (Window.GetWindow(this) as MainWindow)?.OpenProject((string)BtnContinue.Tag);
 
     // ---- Sementara: Tombol sidebar (nanti diimplementasikan) ----
     private void BtnNew_Click(object sender, RoutedEventArgs e)
