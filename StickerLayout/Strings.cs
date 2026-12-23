@@ -18,6 +18,14 @@ public static class Lang
         ["MEdit"] = ("Edit", "Edit"),
         ["MView"] = ("Tampilan", "View"),
         ["Exit"] = ("Keluar", "Exit"),
+        ["OpenProj"] = ("Buka proyek…", "Open project…"),
+        ["SaveProj"] = ("Simpan proyek", "Save project"),
+        ["SaveProjAs"] = ("Simpan proyek sebagai…", "Save project as…"),
+        ["ProjFile"] = ("Proyek Printech", "Printech project"),
+        ["ProjName"] = ("proyek", "project"),
+        ["KeepWork"] = ("Perubahan terakhir belum disimpan ke file proyek. Simpan dulu?", "The latest changes are not saved to a project file. Save them first?"),
+        ["BadProject"] = ("File proyek rusak atau bukan proyek Printech.", "The project file is damaged or is not a Printech project."),
+        ["NewerProject"] = ("Proyek ini dibuat dengan versi Printech yang lebih baru. Perbarui aplikasi, lalu buka lagi.", "This project was made with a newer version of Printech. Update the app, then open it again."),
         ["ZoomIn"] = ("Perbesar", "Zoom in"),
         ["ZoomOut"] = ("Perkecil", "Zoom out"),
         ["Fit"] = ("Pas layar", "Fit"),
@@ -249,7 +257,7 @@ public static class Lang
         ["TooBigMm"] = ("Desain {0} × {1} mm terlalu besar: sisi artwork paling besar 2000 mm. Periksa lebar atau tinggi yang salah ketik.",
             "The design is {0} × {1} mm, which is too large: an artwork side can be at most 2000 mm. Check for a mistyped width or height."),
         ["DiscardEdits"] = ("Perubahan belum disimpan. Tutup dan buang perubahan ini?", "The changes are not saved. Close and discard them?"),
-        ["FilesExist"] = ("File ini sudah ada dan akan ditimpa: {0}. Lanjutkan export?", "These files already exist and will be overwritten: {0}. Continue the export?"),
+        ["FilesExist"] = ("File ini sudah ada dan akan ditimpa: {0}. Lanjutkan?", "These files already exist and will be overwritten: {0}. Continue?"),
         ["PackOpt"] =("Stickerpack: die di tepi latar, kiss tiap stiker di dalamnya", "Sticker pack: die on the background edge, kiss around each sticker inside"),
         ["PackTip"] = ("Untuk file pack yang sudah di-layout: banyak stiker di atas satu latar. Offset die diukur dari tepi latar, offset kiss dari tepi tiap stiker.",
             "For a laid-out pack file: many stickers on one background. The die offset is measured from the background edge, the kiss offset from each sticker's edge."),
@@ -289,7 +297,7 @@ public static class Lang
         ["MenuHelp"] = ("Bantuan", "Help"),
         ["HomeDragOr"] = ("Seret atau ", "Drag or "),
         ["HomeOpenFolder"] = ("Buka Folder", "Open Folder"),
-        ["HomeSupported"] = ("File yang didukung: *.pdf, *.cdr, *.ai, *.svg, *.png, *.jpg", "Supported Files: *.pdf, *.cdr, *.ai, *.svg, *.png, *.jpg"),
+        ["HomeSupported"] = ("File yang didukung: *.pdf, *.cdr, *.ai, *.svg, *.png, *.jpg, *.printech", "Supported Files: *.pdf, *.cdr, *.ai, *.svg, *.png, *.jpg, *.printech"),
     };
 
     // Label kotak isian ikut satuan tampilan (Units). Hanya label tanpa angka, supaya "1 mm" di teks penjelasan tidak menjadi "1 cm".

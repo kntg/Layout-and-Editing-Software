@@ -15,7 +15,7 @@ public partial class MainWindow : Window
 {
     enum Tool { Move, Hand, Zoom }
 
-    static readonly string[] Exts = [".pdf", ".ai", ".cdr", ".png", ".jpg", ".jpeg", ".svg"];
+    static readonly string[] Exts = [".pdf", ".ai", ".cdr", ".png", ".jpg", ".jpeg", ".svg", ProjectFile.Ext];
     readonly ObservableCollection<Sticker> items = [];
     readonly ScaleTransform zoom = new();
     readonly string[] startFiles;
@@ -305,8 +305,13 @@ public partial class MainWindow : Window
     {
         if (from.Count == 0 || saved == null || Mouse.OverrideCursor != null) return; // tidak saat file sedang dimuat
         to.Add(saved);
-        var d = saved = from[^1];
+        saved = from[^1];
         from.RemoveAt(from.Count - 1);
+        Restore(saved);
+    }
+
+    void Restore(Doc d)
+    {
         restoring = true; // ganti kertas tidak boleh memicu susun ulang
         try
         {
@@ -335,6 +340,109 @@ public partial class MainWindow : Window
     void Undo_Click(object s, RoutedEventArgs e) => Undo();
     void Redo_Click(object s, RoutedEventArgs e) => Redo();
 
+    // ---- Simpan dan buka proyek (permintaan user 2026-12-23) ----
+    string? projectPath;
+    (Doc Doc, int Cross, string CrossMm)? onDisk; // keadaan saat terakhir disimpan atau dibuka
+
+    bool Dirty => onDisk is { } o ? !Same(o.Doc, Capture()) || o.Cross != CrossBox.SelectedIndex || o.CrossMm != CrossMmBox.Text : items.Count > 0;
+
+    void OpenProject_Click(object s, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = $"{Lang.T("ProjFile")}|*{ProjectFile.Ext}" };
+        if (dlg.ShowDialog() == true) OpenProject(dlg.FileName);
+    }
+    void SaveProject_Click(object s, RoutedEventArgs e) => SaveProject(false);
+    void SaveProjectAs_Click(object s, RoutedEventArgs e) => SaveProject(true);
+
+    // false = dibatalkan atau gagal: pemanggil tidak boleh membuang pekerjaan.
+    bool SaveProject(bool saveAs)
+    {
+        if (loading) return false;
+        CommitTyping();
+        if (items.Count == 0 && projectPath == null) { MessageBox.Show(Lang.T("NestFirst"), App.Brand); return false; }
+        var path = projectPath;
+        if (saveAs || path == null)
+        {
+            var dlg = new SaveFileDialog { Filter = $"{Lang.T("ProjFile")}|*{ProjectFile.Ext}", FileName = Path.GetFileName(path) ?? Lang.T("ProjName") + ProjectFile.Ext };
+            if (dlg.ShowDialog() != true) return false;
+            path = dlg.FileName;
+            if (!ProjectFile.Is(path)) // nama diketik dengan ekstensi lain (job.pdf): dialog simpan belum memeriksa nama akhirnya
+            {
+                path += ProjectFile.Ext;
+                if (File.Exists(path) && MessageBox.Show(Lang.T("FilesExist", Path.GetFileName(path)), App.Brand, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return false;
+            }
+        }
+        return WriteProject(path);
+    }
+
+    // Dipisah dari dialog supaya bisa diuji.
+    bool WriteProject(string path)
+    {
+        Mouse.OverrideCursor = Cursors.Wait;
+        try { ProjectFile.Save(path, new Project(Units.Index, CrossBox.SelectedIndex, CrossMmBox.Text, Settings(), sheetW, sheetH, tooBig, [.. items], sheets)); }
+        catch (Exception ex) { MessageBox.Show(SaveFail(ex), App.Brand); return false; }
+        finally { Mouse.OverrideCursor = null; }
+        OnDisk(path);
+        Redraw(Lang.T("Saved", path));
+        return true;
+    }
+
+    void OnDisk(string path)
+    {
+        projectPath = path;
+        onDisk = (Capture(), CrossBox.SelectedIndex, CrossMmBox.Text);
+        Title = $"{Path.GetFileNameWithoutExtension(path)} — {App.Brand}";
+    }
+
+    // Sebelum pekerjaan di layar diganti atau ditutup. false = tetap di pekerjaan ini.
+    bool KeepWork()
+    {
+        CommitTyping();
+        return !Dirty || MessageBox.Show(Lang.T("KeepWork"), App.Brand, MessageBoxButton.YesNoCancel, MessageBoxImage.Warning) switch
+        {
+            MessageBoxResult.Yes => SaveProject(false),
+            MessageBoxResult.No => true,
+            _ => false,
+        };
+    }
+
+    // Tutup jendela, Alt+F4, atau menu Keluar. Jendela yang tidak tampil (pemeriksaan otomatis) tidak bertanya.
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (IsVisible && !KeepWork()) e.Cancel = true;
+        base.OnClosing(e);
+    }
+
+    bool OpenProject(string path)
+    {
+        if (loading || !KeepWork()) return false;
+        Mouse.OverrideCursor = Cursors.Wait;
+        Project p;
+        try { p = ProjectFile.Load(path); }
+        catch (Exception ex) { MessageBox.Show($"{Path.GetFileName(path)}: {ex.Message}", Lang.T("LoadFail")); return false; }
+        finally { Mouse.OverrideCursor = null; }
+
+        Units.Index = p.Unit;
+        foreach (var m in UnitMenu.Items.OfType<MenuItem>()) m.IsChecked = (string)m.Tag == $"{p.Unit}";
+        Lang.Apply(Lang.Code); // label "(mm)" di panel
+        restoring = true; // ganti garis cross tidak boleh memicu susun ulang
+        try { (CrossBox.SelectedIndex, CrossMmBox.Text) = (p.Cross, p.CrossMm); }
+        finally { restoring = false; }
+        (Cross.Kind, Cross.Mm) = (CrossBox.SelectedIndex, CrossMm);
+        ShowHome(false);
+        Restore(new([.. p.Items.Select(s => (s, s.Copies, s.WidthMm, s.Name, s.Hidden, s.OwnCut))],
+            [.. p.Sheets.Select(sh => sh.Select(q => (q.S, q.X, q.Y, q.Rot)).ToList())], p.SheetH, p.SheetW, p.TooBig, p.Settings));
+        undo.Clear();
+        redo.Clear();
+        (clip, clipSheet, selSheet) = ([], -1, 0);
+        saved = Capture();
+        OnDisk(path);
+        View.UpdateLayout();
+        Fit();
+        FreeMemory();
+        return true;
+    }
+
     void DropEmpty()
     {
         for (int i = sheets.Count - 1; i >= 0; i--)
@@ -360,7 +468,7 @@ public partial class MainWindow : Window
     // Method public yang bisa dipanggil dari WelcomePanel
     public void OpenFileDialog()
     {
-        var dlg = new OpenFileDialog { Filter = "PDF, AI, CDR, PNG, JPG, SVG|*.pdf;*.ai;*.cdr;*.png;*.jpg;*.jpeg;*.svg", Multiselect = true };
+        var dlg = new OpenFileDialog { Filter = "PDF, AI, CDR, PNG, JPG, SVG, Printech|*.pdf;*.ai;*.cdr;*.png;*.jpg;*.jpeg;*.svg;*" + ProjectFile.Ext, Multiselect = true };
         if (dlg.ShowDialog() == true) AddFiles(dlg.FileNames);
     }
 
@@ -369,7 +477,14 @@ public partial class MainWindow : Window
 
     public async void AddFiles(IEnumerable<string> files)
     {
-        if (loading || !CutsValid()) return;
+        if (loading) return;
+        // File proyek (seret, Buka dengan, atau dialog tambah file) dibuka lebih dulu; file desain lainnya ditambahkan ke proyek itu.
+        if (files.FirstOrDefault(ProjectFile.Is) is { } project)
+        {
+            files = files.Where(f => !ProjectFile.Is(f)).ToList();
+            if (!OpenProject(project) || !files.Any()) return;
+        }
+        if (!CutsValid()) return;
         loading = true;
         int before = items.Count;
         Mouse.OverrideCursor = Cursors.Wait;
@@ -1119,6 +1234,8 @@ public partial class MainWindow : Window
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             if (e.Key == Key.E) ExportDialog(ExportKind.Jpg);
+            else if (e.Key == Key.S) SaveProject(true);
+            else if (e.Key == Key.O) OpenProject_Click(s, e);
             else if (e.Key == Key.Z && !typing) Redo();
             else return;
             e.Handled = true;
@@ -1135,6 +1252,7 @@ public partial class MainWindow : Window
                 case Key.D when !typing: DuplicateSel(); break;
                 case Key.A when !typing: SelectAll(); break;
                 case Key.O: case Key.I: Add_Click(s, e); break; // Ctrl+I = Import di CorelDRAW
+                case Key.S: SaveProject(false); break;
                 case Key.E: Export_Click(s, e); break;
                 case Key.L: Arrange(); break;
                 case Key.D0: case Key.NumPad0: Fit(); break;

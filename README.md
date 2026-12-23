@@ -23,6 +23,7 @@ Isi README ini:
    - CDR dibuka tanpa CorelDRAW, lewat alat libcdr yang ikut di folder Printech. Warnanya menjadi RGB dan desainnya ditempel sebagai gambar, jadi periksa pratinjaunya sebelum cetak. Bila libcdr gagal, Printech memakai CorelDRAW yang terpasang. Jendela Printech tidak macet selama menunggu.
    - AI yang disimpan tanpa PDF-compatible ditolak dengan pesan.
    - PDF dan SVG hasil export Printech bisa dimasukkan lagi: garis potong, cross, dan tanda registrasinya dibuang. JPG preview tidak bisa, dan PDF dari versi lama perlu diexport ulang.
+   - File proyek (`.printech`) dibuka lewat menu File > **Buka proyek…** (Ctrl+Shift+O), atau dengan cara yang sama seperti file desain. Isinya menggantikan pekerjaan yang sedang terbuka.
    - Bila aplikasi dibuka tanpa file, muncul halaman sambutan: tarik file ke kotaknya atau klik **Buka Folder**.
 2. **Atur desain** di panel **Desain**.
    - Setiap desain punya lebar artwork (mm) dan jumlah (pcs). Tombol ▲/▼ di samping jumlah menaikkan atau menurunkan 1 pcs (paling kecil 1); seperti angka yang diketik, lembar baru berubah saat Susun otomatis.
@@ -55,7 +56,11 @@ Isi README ini:
    - **Jadikan grup:** klik kanan area kosong di lembar. Isi lembar menjadi satu desain seukuran lembar (misalnya layout A5); ganti ke kertas yang lebih besar (A3+), isi jumlahnya, lalu Susun otomatis. Jumlah stiker, persen bahan, dan garis cross dihitung dari stiker di dalam grup. Grup tidak bisa diedit atau diubah ukurannya, dan mengubah desain asal sesudahnya tidak mengubah grup (Ctrl+Z membatalkan grup yang baru dibuat). Lembar yang punya stiker merah tidak bisa dijadikan grup.
    - **Salin-tempel stiker:** klik stiker, Ctrl+C, lalu Ctrl+V. Salinan berada tepat di kanan stiker asli; bila baris penuh, turun ke baris berikutnya. Beberapa stiker terpilih tersalin bersama; bila satu saja tidak punya tempat, tidak ada yang ditempel. Susun otomatis tetap menyusun ulang semua stiker dari jumlah pcs, jadi hasil duplikat dan tempel hilang (bisa diurungkan).
    - **Urungkan / Ulangi:** Ctrl+Z / Ctrl+Y, sampai 30 langkah.
-6. **Export.**
+6. **Simpan proyek** bila pekerjaan akan dilanjutkan nanti: menu File > **Simpan proyek** (Ctrl+S) atau **Simpan proyek sebagai…** (Ctrl+Shift+S).
+   - File `.printech` berisi artwork, daftar desain, garis potong, susunan lembar, dan pengaturan panel. File desain aslinya boleh dipindah atau dihapus sesudahnya.
+   - Langkah Urungkan tidak ikut tersimpan. Tidak ada simpan otomatis.
+   - Menutup aplikasi atau membuka proyek lain saat ada perubahan yang belum disimpan memunculkan pertanyaan Ya / Tidak / Batal.
+7. **Export.**
    - Tombol **Export…** (Ctrl+E, atau menu File) membuka dialog Export. Pilih format, isi file, lembar, dan tanda registrasi, lalu klik Export dan pilih lokasi simpan. Ctrl+Shift+E membuka dialog dengan JPG terpilih.
    - **PDF:** satu halaman per lembar. Artwork vektor tetap vektor. Garis kiss magenta C0 M100 Y0 K0, die cyan C100 M0 Y0 K0.
    - **SVG:** satu file per lembar dengan layer Artwork, Kiss Cut, Die Cut, dan tanda registrasi, untuk dibuka di CorelDRAW. Artwork di dalamnya berupa gambar dan warnanya RGB; export PDF tetap menjaga vektor dan CMYK.
@@ -64,7 +69,7 @@ Isi README ini:
    - **Lembar:** centang lembar yang diexport. File per lembar memakai nomor lembar aslinya, misalnya `nama-3.svg`.
    - **Tanda registrasi:** ikut ke file hanya bila dicentang (bawaan mati).
    - Export langsung ke CDR atau AI tidak ada: buka PDF atau SVG hasil Printech di CorelDRAW atau Illustrator, lalu simpan dari sana.
-7. **Cetak dan potong.**
+8. **Cetak dan potong.**
    - Buka PDF di CorelDRAW, lalu pasang tanda registrasi lewat Cutting Master 5.
    - Cetak di Develop.
    - Potong di Graphtec dengan memilih garis per warna: magenta = kiss-cut, cyan = die-cut.
@@ -139,6 +144,8 @@ Buka lewat **Lainnya** (ikon titik tiga) di baris desain, lalu **Edit garis poto
 | Tombol | Fungsi |
 | --- | --- |
 | Ctrl+O, Ctrl+I | Tambah file |
+| Ctrl+S, Ctrl+Shift+S | Simpan proyek / simpan sebagai file lain |
+| Ctrl+Shift+O | Buka proyek |
 | Ctrl+L | Susun otomatis |
 | Ctrl+E | Dialog Export |
 | Ctrl+Shift+E | Dialog Export dengan JPG terpilih |
@@ -173,6 +180,9 @@ Buka lewat **Lainnya** (ikon titik tiga) di baris desain, lalu **Edit garis poto
 | "Offset + Halus kiss atau die, dan bleed, paling besar 50 mm…" | Kemungkinan salah ketik (200 untuk 2,0). Betulkan angkanya. |
 | "Hanya satu item ditemukan…" | Pisah item tidak menemukan dua item terpisah atau lebih. Item harus punya jarak latar di antaranya. Untuk gambar dengan latar yang tidak rata, hapus latar dulu lewat Rapikan gambar. |
 | "File tidak bisa disimpan…" | File tujuan sedang dibuka di program lain, disk penuh, atau folder tidak boleh ditulis. Tutup filenya atau pilih tempat lain, lalu coba lagi. |
+| "Perubahan terakhir belum disimpan ke file proyek…" | Ya menyimpan dulu, Tidak membuang perubahan, Batal kembali ke pekerjaan. |
+| "File proyek rusak atau bukan proyek Printech." | File `.printech` tidak utuh. Pakai salinan lain; pekerjaan yang sedang terbuka tidak berubah. |
+| "Proyek ini dibuat dengan versi Printech yang lebih baru…" | Perbarui Printech di PC ini, lalu buka lagi. |
 | "… desain resolusi rendah" | Di bawah 150 dpi pada lebar itu. Minta file asli ke customer, atau perkecil desainnya. |
 | "… PDF ditempel sebagai gambar (halaman diputar atau tidak terbaca)" | PDF dicetak sebagai gambar, bukan vektor. Periksa ketajaman dan warnanya sebelum cetak. |
 | "… tumpang tindih/terlalu dekat/keluar margin" | Ada stiker bertanda merah. Geser stikernya atau klik Susun otomatis. Export masih bisa setelah konfirmasi. |
@@ -314,6 +324,7 @@ Hasilnya `publish\Printech-win-x64.zip`, berisi folder `Printech`. Folder `publi
 | `StickerLayout/libcdr/` | Alat libcdr dari MSYS2 untuk membuka CDR tanpa CorelDRAW, beserta DLL dan teks lisensinya. Asal, versi, dan sidik SHA256-nya ada di `SUMBER.txt` |
 | `StickerLayout/Curves.cs`, `Shapes.cs`, `SmartSelect.cs` | Titik garis potong (lurus/kurva), preset bentuk dan desain kotak, smart select |
 | `StickerLayout/Export.cs`, `ExportSvg.cs`, `ExportWindow.xaml(.cs)`, `Pdfium.cs` | Export PDF, preview JPG, export SVG, dialog Export; membuka PDF/AI |
+| `StickerLayout/ProjectFile.cs` | Simpan dan buka file proyek `.printech` (zip berisi `project.json` dan artwork) |
 | `StickerLayout/Cleanup.cs` | Rapikan gambar (hapus latar, penghapus klik, kikis tepi) |
 | `StickerLayout/MainWindow.*`, `CutEditWindow.*`, `CleanupWindow.*`, `BoardView.cs`, `RulerControl.cs`, `Theme.xaml` | Tampilan: jendela utama, editor garis potong, jendela Rapikan, zoom dan geser papan kedua editor, penggaris, tema |
 | `StickerLayout/Strings.cs` | Teks tampilan dalam bahasa Indonesia dan English |

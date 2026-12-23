@@ -22,6 +22,11 @@
                 <Menu VerticalAlignment="Center">
                     <MenuItem Header="{DynamicResource MFile}">
                         <MenuItem Header="{DynamicResource Add}" InputGestureText="Ctrl+O, Ctrl+I" Click="Add_Click"/>
+                        <Separator/>
+                        <MenuItem Header="{DynamicResource OpenProj}" InputGestureText="Ctrl+Shift+O" Click="OpenProject_Click"/>
+                        <MenuItem Header="{DynamicResource SaveProj}" InputGestureText="Ctrl+S" Click="SaveProject_Click"/>
+                        <MenuItem Header="{DynamicResource SaveProjAs}" InputGestureText="Ctrl+Shift+S" Click="SaveProjectAs_Click"/>
+                        <Separator/>
                         <MenuItem Header="{DynamicResource Export}" InputGestureText="Ctrl+E" Click="Export_Click"/>
                         <Separator/>
                         <MenuItem Header="{DynamicResource Exit}" Click="Exit_Click"/>

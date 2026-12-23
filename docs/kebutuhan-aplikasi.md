@@ -84,6 +84,7 @@ Tahap sekarang: prototipe, lalu cek kualitas, lalu uji oleh operator. Status sia
 | F42 | Keyboard (audit 2026-11-09): Ctrl+A atau menu Edit memilih semua stiker di lembar yang terakhir diklik, dan Esc melepas pilihan. Saat kotak pilihan kertas atau daftar desain aktif, panah, huruf, Spasi, dan Delete bekerja untuk kontrol itu, bukan untuk stiker; F4 tetap Pas layar di daftar desain. Tombol biasa tidak dikecualikan, jadi Delete dan R tetap jalan sesudah tombol diklik | Ada (2026-11-09) |
 | F44 | Pisah jadi item (permintaan user 2026-11-14): file yang sudah berisi grid item terpisah tetapi menyatu sebagai satu desain saat diimport bisa dipecah menjadi beberapa desain (1 pcs masing-masing) lewat "Pisah jadi item…" di menu Lainnya baris desain dan menu klik kanan stiker. Tiap item ditaruh di posisi semula di lembar (sesuai letaknya saat dipotong dari file), jadi tata letaknya tetap; operator lalu bisa menggeser tiap item atau Susun otomatis supaya jarak antar item mengikuti panel Garis potong > Jarak antar stiker. Posisi semula hanya dipertahankan untuk salinan desain yang tidak diputar; bila tidak ada, lembar disusun ulang. Item = objek (piksel tidak transparan, atau beda warna dari latar untuk gambar opak) yang bertetangga 8 arah; gelembung kecil dibuang. Hanya desain gambar (PNG/JPG/SVG/hasil Rapikan, PDF/AI yang ditempel sebagai gambar); vektor dimatikan karena salinannya menempel seluruh halaman. Bisa diurungkan | Ada (2026-11-14) |
 | F43 | Opsi garis potong per desain, tombol sembunyikan desain (mata), tombol naik/turun pcs, dan tombol tambah file di daftar desain (catatan leader 2026-11-10, rincian di §6): menu Lainnya pada baris desain dan klik kanan stiker memiliki "Opsi garis potong…" untuk memberi desain garis kiss/die, offset, dan Halus sendiri (tidak mengikuti panel Garis potong); Simpan langsung menyusun ulang lembar. Tombol mata menyembunyikan desain tanpa menghapusnya dari daftar (tidak disusun, tidak diexport, dan dilewati Penuhi lembar; bisa diurungkan). Tombol ▲/▼ menaikkan atau menurunkan jumlah pcs (paling kecil 1). Tombol + di judul panel dan Tambah file di bawah daftar desain menambah file langsung dari panel | Ada (2026-11-11; perbaikan tinjauan 2026-11-14). Belum dicoba dengan mouse |
+| F45 | Simpan dan buka proyek (permintaan user 2026-12-23): menu File berisi Buka proyek (Ctrl+Shift+O), Simpan proyek (Ctrl+S), dan Simpan proyek sebagai (Ctrl+Shift+S). File `.printech` memuat artwork, daftar desain, garis potong, grup, susunan lembar, dan pengaturan panel, jadi pekerjaan bisa dilanjutkan tanpa file aslinya. Menutup aplikasi atau membuka proyek lain saat ada perubahan memunculkan pertanyaan simpan | Ada (2026-12-23) |
 
 ## 6. Keputusan
 
@@ -244,8 +245,9 @@ Tahap sekarang: prototipe, lalu cek kualitas, lalu uji oleh operator. Status sia
   - Tombol + di judul panel Desain membuka dialog yang sama dengan Ctrl+O.
 - **Impor ulang file export** (temuan leader): PDF dan SVG hasil Printech yang dimasukkan lagi hanya membawa artwork; garis kiss/die, cross, dan tanda registrasinya dibuang. PDF ditandai saat export, jadi PDF dari versi sebelumnya perlu diexport ulang.
 - **Jadikan grup** (permintaan Yansen 2026-12-07): isi satu lembar dikunci jadi satu desain seukuran lembar, lalu disusun berulang di kertas lebih besar. Export memakai artwork dan garis stiker di dalamnya, ditambah garis die di tepi lembar kecil. Jumlah stiker, persen bahan, dan garis cross dihitung dari stiker di dalam grup; saat cross aktif, tepi lembar kecil tidak bergaris. Grup tidak bisa diedit atau diubah ukurannya, dan tidak ikut berubah bila desain asal diubah. Lembar dengan stiker merah ditolak (tinjauan 2026-12-15).
+- **Simpan proyek** (permintaan user 2026-12-23): artwork ikut di dalam file proyek, bukan hanya alamat filenya. Garis potong tidak disimpan sebagai hasil jadi, melainkan dihitung ulang dari artwork dan pengaturan yang sama. Simpan otomatis dan daftar proyek terakhir tidak dibangun.
 - **Ditunda sampai ada kebutuhan nyata:** hapus latar foto dengan AI dan memperbesar gambar pecah. Untuk gambar pecah, cara tercepat tetap meminta file asli ke customer; angka dpi merah memberi tahu kapan perlu.
-- **Tidak dibangun:** sembunyikan salinan lembar yang sama (hide copy; berbeda dengan tombol mata di daftar desain, F43), simpan proyek, dan mode nametag/kartu. Tanda registrasi buatan aplikasi awalnya tidak dibangun, lalu ditambahkan 2026-10-26 (F28).
+- **Tidak dibangun:** sembunyikan salinan lembar yang sama (hide copy; berbeda dengan tombol mata di daftar desain, F43) dan mode nametag/kartu. Simpan proyek awalnya tidak dibangun, lalu ditambahkan 2026-12-23 (F45). Tanda registrasi buatan aplikasi awalnya tidak dibangun, lalu ditambahkan 2026-10-26 (F28).
 
 ## 7. Komponen pihak ketiga dan lisensinya
 
@@ -461,6 +463,12 @@ Dicek dengan tangan saat sempat; cukup bagian yang berubah. Skrip yang memakai m
 - Satuan inci, stiker bergaris potong sendiri: klik kotak offset di panel Pilihan lalu pindah tanpa mengubah angka: lembar tidak disusun ulang.
 - Tombol ⋮ dan klik kanan stiker: isi aksinya sama, ikon tampil, item yang mati punya tooltip alasan (juga untuk grup).
 - Halaman sambutan: tarik file yang tidak didukung (mis. .txt): kursor dilarang, tanpa pesan error.
+
+**Simpan proyek (2026-12-23; dengan satu gambar PNG sudah dicoba di aplikasi, butir di bawah belum):**
+
+- Pekerjaan berisi PDF, SVG, garis potong hasil edit, desain tersembunyi, dan grup: simpan, tutup, pindahkan file aslinya, lalu buka proyeknya. Susunan, garis potong, dan pengaturan sama, dan Export menghasilkan file yang sama.
+- Tarik file `.printech` ke jendela saat ada pekerjaan yang belum disimpan: muncul pertanyaan; Batal membiarkan pekerjaan lama.
+- Buka file `.printech` yang rusak: muncul pesan, dan pekerjaan yang sedang terbuka tetap.
 
 **Tampilan:**
 
